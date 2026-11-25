@@ -12,7 +12,7 @@ Breve: estado, no historia.
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
 | 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
-| 6 | Agente backend | pendiente | | |
+| 6 | Agente backend | hecho (eval sin correr: falta clave) | _anótalo tú_ | ver git log |
 | 7 | Agente frontend | pendiente | | |
 | 8 | Entrega | pendiente | | |
 
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 6: parte B de `agente.md` (modelos, tools, runner LiteLLM, endpoints, tests con LLM mockeado y eval set).
+Con `LLM_API_KEY` en `.env`: consultar Bogotá y Medellín en el dashboard, correr `run_agent_eval` y anotar el score. Luego fase 7: `AgentPanel` (contrato de `GET/POST messages` abajo, en Decisiones).
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -57,6 +57,18 @@ Fase 6: parte B de `agente.md` (modelos, tools, runner LiteLLM, endpoints, tests
 - 2026-11-25 · El aviso "N lecturas nuevas" va sobre la tabla y dura hasta cerrarlo o pulsar "Ver"; la etiqueta Nuevo dura 10 s.
 - 2026-11-25 · `ExportCsvButton` se monta con `key` por par + filtros · al cambiarlos desaparece el "Descargado" anterior sin `useEffect`. Las filas del CSV se cuentan en el cliente sobre el blob.
 - 2026-11-25 · Reintento del WS: `min(30 s, 1 s·2^n) + azar`; en un reintento no se pisa el estado `reconnecting` (la pastilla conserva el intento).
+
+- 2026-11-25 · Las tools buscan la ciudad por su **nombre guardado sin mirar tildes ni mayúsculas** (`stored_city_name`: "Bogotá" → "Bogota") · el LLM escribe con tildes y la fila se guarda con lo que tecleó el usuario. Va al README › Decisiones.
+- 2026-11-25 · `hasta` con fecha sola (`2026-11-24`) significa hasta las 23:59:59 de ese día; fechas sin zona = UTC · "del 17 al 24" debe incluir el 24.
+- 2026-11-25 · El run nace `failed` y se actualiza al terminar · si el proceso muere a mitad, nunca queda como exitoso. Sin estado `running`: la vista es síncrona.
+- 2026-11-25 · `AgentRun` añade `reference` (`run_` + 4 hex) y `suggestions` (ciudades con datos, solo en `needs_clarification`); la evidencia trae `id_min`/`id_max` para el chip "IDs 241…1247".
+- 2026-11-25 · Cualquier error de tool (`argumentos_invalidos`, `tool_desconocida`, `error_interno`) deja el run `failed` aunque el LLM se corrija después; el prompt le pide no reintentar adivinando.
+- 2026-11-25 · Error del LLM: no se crea mensaje del asistente; responde `{detail, code, run_reference}` con 503/504/429/502. Reintentar reenvía la pregunta y crea otro mensaje de usuario (queda duplicada en el historial). `AuthenticationError` (clave inválida) → 502 `llm_error`. Se loguea solo el tipo de excepción, nunca su texto.
+- 2026-11-25 · `drop_params=True` en LiteLLM · modelos que no aceptan `temperature=0` no rompen al cambiar `LLM_MODEL`.
+- 2026-11-25 · Contrato para la fase 7: `GET /agent/conversations/` → lista sin paginar (50 más recientes; el título es la primera pregunta). `GET …/messages/` → lista de mensajes; los del asistente con `run: {id, reference, status, model, duration_ms, tool_count, error_code, suggestions, evidence[{ciudad, metrica, desde, hasta, conteo, id_min, id_max, historico_desde}], tool_calls[{name, arguments_summary, result_summary, is_error}]}`. `POST …/messages/ {content}` → 201 `{message, run}`.
+- 2026-11-25 · `run_agent_eval` borra la conversación de cada caso al terminar (no ensucia el selector) y guarda `evals/resultados.json` solo al correr todos los casos. El backend no tiene bind mount: copiarlo con `docker compose cp backend:/app/agent/evals/resultados.json backend/agent/evals/`.
+- 2026-11-25 · Arreglo transversal: `config/exceptions.py` convertía el `Http404` de `get_object_or_404` en un 500 (no tiene `.detail`); ahora responde 404 `not_found`.
+- 2026-11-25 · `litellm==1.110.4` + `pydantic==2.14.4` fijados en `requirements.txt` (están en la lista de la skill).
 
 ## Pendientes y deuda conocida
 
@@ -115,5 +127,15 @@ docker compose exec backend python manage.py test weather.tests.test_history
 # Emite un weather.created con la última fila guardada, sin insertar nada (para ver "Nuevo" y el aviso):
 docker compose exec backend python manage.py shell -c "from weather.models import WeatherData; from weather.realtime import broadcast_weather_created; broadcast_weather_created(WeatherData.objects.latest('timestamp'))"
 docker compose stop backend    # pastilla ámbar con cuenta atrás; `docker compose start backend` vuelve a "En vivo"
+```
+
+**Fase 6** · verificada el 2026-11-25 **sin clave de LLM**: 56 tests (26 nuevos en `agent/tests/`, LLM siempre mockeado), ruff limpio. Contra el stack real: crear conversación → 201; `POST messages` → 503 `llm_no_configurado` con `run_reference`, la pregunta queda guardada y le da título a la conversación; conversación inexistente → 404 `not_found`; `run_agent_eval` sin clave → mensaje claro y código 1. **Falta**: correr el eval con un LLM real y anotar el score.
+```bash
+docker compose up -d --build backend
+docker compose exec backend python manage.py test agent
+curl -s -X POST localhost:8000/api/agent/conversations/ -H 'Content-Type: application/json' -d '{}'
+curl -s -X POST localhost:8000/api/agent/conversations/1/messages/ -H 'Content-Type: application/json' -d '{"content":"Temperatura promedio en Bogota"}'
+# Con LLM_API_KEY en .env y lecturas reales de Bogota y Medellin:
+docker compose exec backend python manage.py run_agent_eval          # o --case avg_temp_bogota
 ```
 
