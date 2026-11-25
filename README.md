@@ -5,7 +5,195 @@ PostgreSQL, la cachea en Redis y avisa de los datos nuevos por WebSocket. El his
 filtrar, paginar y exportar a CSV. Bonus: un agente de chat que responde preguntas sobre ese
 histórico usando solo dos tools tipadas, citando la evidencia y absteniéndose cuando no hay datos.
 
-## 1. Cómo levantarlo
+## Demo en vivo
+
+**<https://weather-dashboard-bime.onrender.com>**
+
+- Protegida con autenticación básica: el navegador pide usuario y contraseña. Las credenciales se
+  entregan por privado.
+- Desplegada en **Render**, plan gratuito ([por qué no Heroku](#decisiones)). Si nadie la visitó
+  en los últimos 15 min, la primera carga tarda alrededor de 1 min en despertar.
+- El histórico de la demo empieza el 25/11/2026 y crece con cada consulta.
+
+<a id="indice"></a>
+
+## Índice
+
+**[Parte 1 · Funcional](#parte-funcional)**: qué hace y cómo se usa
+
+1. [Qué hace](#que-hace)
+2. [Cómo se usa](#como-se-usa)
+3. [De dónde sale cada dato](#origen-del-dato)
+4. [Qué pasa cuando algo falla](#cuando-algo-falla)
+5. [El agente del clima](#agente-funcional)
+6. [Limitaciones conocidas](#limitaciones)
+
+**[Parte 2 · Técnica](#parte-tecnica)**: cómo está construido
+
+1. [Cómo levantarlo en local](#levantarlo)
+2. [Variables de entorno](#variables)
+3. [Deploy en Render](#deploy)
+4. [Arquitectura y endpoints](#arquitectura)
+5. [Resolución por ciudad](#resolucion)
+6. [Cache](#cache)
+7. [Diseño del agente](#agente-tecnico)
+8. [Decisiones y alternativas descartadas](#decisiones)
+9. [Harness de IA](#harness)
+
+---
+
+<a id="parte-funcional"></a>
+
+## Parte 1 · Funcional
+
+<a id="que-hace"></a>
+
+### 1. Qué hace
+
+| Función | Detalle |
+|---|---|
+| **Comparar dos ciudades** | Cualquier par (Bogotá y Medellín, Cali y Cartagena…): temperatura, humedad y viento actuales lado a lado, con barras de comparación |
+| **Serie de 24 h** | Gráfico de las últimas 24 horas de cada ciudad, por métrica |
+| **Origen del dato** | Cada tarjeta dice si el dato viene de la cache, de OpenWeather o de la base de datos |
+| **Histórico** | Tabla paginada con todas las lecturas guardadas, filtrable por ciudad y fechas |
+| **Exportar CSV** | Descarga el histórico filtrado |
+| **Tiempo real** | Las lecturas nuevas aparecen al instante, sin recargar, marcadas como "Nuevo" |
+| **Agente del clima** | Chat que responde preguntas sobre el histórico guardado, mostrando de qué registros sale cada cifra |
+
+[↑ Índice](#indice)
+
+<a id="como-se-usa"></a>
+
+### 2. Cómo se usa
+
+**Comparar**
+
+1. Elige la **Ciudad A** y la **Ciudad B** en los selectores. Hay sugerencias (Bogotá, Medellín,
+   Cali, Cartagena, Barranquilla, Bucaramanga), pero puedes escribir cualquier ciudad.
+2. El botón entre los selectores **intercambia** las ciudades. El color va con la posición: A
+   azul, B naranja.
+3. Las tarjetas muestran la lectura actual; debajo, la **serie de 24 h** (pestañas Temperatura,
+   Humedad, Viento) y la **comparación** entre ciudades.
+
+**Histórico y CSV**
+
+4. La tabla del histórico muestra 10 lecturas por página. Filtra por **Ambas** o por una ciudad, y
+   por rango de fechas.
+5. **Exportar CSV** descarga lo filtrado. Sin rango elegido, exporta los últimos 31 días.
+
+**Tiempo real**
+
+6. La pastilla de la cabecera indica la conexión: **En vivo**, **Reconectando en N s** o **Sin
+   tiempo real** (con un botón Reconectar).
+7. Cuando entra una lectura nueva, su tarjeta y su fila muestran **Nuevo** durante 10 s, y sobre la
+   tabla aparece el aviso "N lecturas nuevas". Si estás en otra página, **Ver** vuelve a la primera.
+
+**Agente**
+
+8. **Preguntar al agente** abre el chat: en escritorio a un lado, en móvil con el botón flotante y
+   a pantalla completa.
+9. Ejemplos: "¿Cuál fue la temperatura promedio en Bogotá en los últimos 7 días?", "Dame la mínima
+   y la máxima de Medellín hoy", "¿Qué humedad hubo en Bogotá desde las 7 am?".
+10. **Nueva** abre otra conversación; el selector permite volver a las anteriores.
+
+[↑ Índice](#indice)
+
+<a id="origen-del-dato"></a>
+
+### 3. De dónde sale cada dato
+
+Cada ciudad se resuelve por separado y su tarjeta lleva una etiqueta con el origen:
+
+| Etiqueta | Qué significa |
+|---|---|
+| **Cache Redis · TTL 10 min** | Se consultó hace menos de 10 min; se reutiliza esa lectura |
+| **API OpenWeather** | Recién traída de OpenWeather y guardada en el histórico |
+| **API · primera consulta** | Primera vez que se consulta esa ciudad: su histórico empieza ahora y el gráfico tiene un punto |
+| **BD · dato de …** | OpenWeather no respondió; se muestra la última lectura guardada, con su hora |
+
+La hora de cada tarjeta ("lectura 10:27") es la de la medición en OpenWeather, no la de la
+consulta.
+
+[↑ Índice](#indice)
+
+<a id="cuando-algo-falla"></a>
+
+### 4. Qué pasa cuando algo falla
+
+| Situación | Qué ve el usuario |
+|---|---|
+| OpenWeather no responde y la ciudad tiene histórico | Su última lectura, etiqueta "BD · dato de …" y un aviso de respaldo. La página reintenta cada minuto |
+| OpenWeather no responde y la ciudad no tiene histórico | Un error legible con un código (p. ej. `WX-7F3A2C`) y Reintentar. La otra ciudad se ve normal |
+| La ciudad no existe | "No encontramos la ciudad …", con código. La otra ciudad se ve normal |
+| Se cae la conexión en tiempo real | La pastilla pasa a "Reconectando" y reintenta sola; el resto de la página sigue funcionando |
+| El agente no está configurado | El chat explica que falta la clave del modelo; el dashboard funciona igual |
+| El proveedor del agente falla o tarda | Un bloque de error con su código (`run_xxxx`) y Reintentar |
+
+El código de referencia que ve el usuario también queda en el log del servidor, para encontrar la
+traza exacta del error.
+
+[↑ Índice](#indice)
+
+<a id="agente-funcional"></a>
+
+### 5. El agente del clima
+
+Responde **solo con datos del histórico guardado**: no consulta OpenWeather, no inventa cifras y
+no hace pronósticos.
+
+- **Evidencia:** cada respuesta con datos muestra chips con la ciudad, el período, la métrica, el
+  número de lecturas y los IDs de los registros usados. **Ver tools** detalla qué consultas hizo y
+  qué devolvieron.
+- **Hora local:** entiende "hoy", "ayer" o "desde las 7" en la hora del navegador y responde en esa
+  hora.
+- **Estado de cada respuesta**, en la franja bajo el mensaje:
+
+| Estado | Cuándo |
+|---|---|
+| **Completado** | Encontró datos y respondió con ellos |
+| **Se abstuvo · sin datos** | No hay lecturas en ese rango: lo dice e indica desde cuándo hay histórico de la ciudad |
+| **Necesita aclaración** | Falta la ciudad o la métrica, o la pregunta está fuera de su alcance (p. ej. un pronóstico). Ofrece botones con las ciudades que tienen datos |
+| **Falló** | Un argumento inválido (p. ej. fechas al revés): explica cómo corregir la pregunta |
+
+[↑ Índice](#indice)
+
+<a id="limitaciones"></a>
+
+### 6. Limitaciones conocidas
+
+- **El histórico solo crece con consultas reales.** No hay datos sembrados ni refresco en segundo
+  plano: una ciudad nueva empieza con un punto y el gráfico de 24 h se llena con el uso.
+- **Días en UTC.** Los filtros, el CSV y los chips de evidencia usan días UTC; de noche en Colombia
+  (desde las 19:00) una lectura cae en el día UTC siguiente. El texto del agente sí responde en hora
+  local.
+- **Agente sin streaming:** mientras responde solo se ve "Consultando el histórico…", no el
+  progreso por consulta.
+- **Un error de argumentos no trae un botón de corrección:** la corrección la propone el texto del
+  agente.
+- **Sin cuentas de usuario:** el deploy tiene una sola credencial básica compartida y las
+  conversaciones del agente son globales.
+- **Cuota gratuita de OpenWeather** (60 llamadas/min): la cache de 10 min la protege, pero muchas
+  ciudades distintas seguidas pueden agotarla; entonces se ve el respaldo de BD.
+- **Capa gratuita del LLM:** `gemini-3.5-flash` gratis solo permite 20 peticiones al día y 5 por
+  minuto (un eval completo gasta unas 12; por eso se usa `flash-lite`). Con alta demanda Gemini
+  responde 503 intermitentes; los reintentos los absorben casi siempre y, si persisten, el chat
+  muestra el error con Reintentar.
+- **Plan gratuito de Render:** el servicio se duerme tras 15 min sin tráfico (la primera visita
+  tarda alrededor de 1 min); el Postgres gratuito caduca a los 30 días; el Key Value gratuito no
+  persiste (da igual: solo guarda cache y mensajes de Channels).
+- **Bundle del frontend > 500 kB** (Ant Design completo); no se hizo code-splitting.
+
+[↑ Índice](#indice)
+
+---
+
+<a id="parte-tecnica"></a>
+
+## Parte 2 · Técnica
+
+<a id="levantarlo"></a>
+
+### 1. Cómo levantarlo en local
 
 ```bash
 cp .env.example .env        # opcional: sin .env ni claves también arranca
@@ -23,13 +211,17 @@ como un error con código de referencia, y el agente responde 503 `llm_no_config
 reales, pon `OPENWEATHER_API_KEY` en `.env` y recrea el backend con `docker compose up -d backend`.
 
 ```bash
-docker compose exec backend python manage.py test                 # tests de API y del agente
+docker compose exec backend python manage.py test                 # tests de API, agente y autenticación
 docker compose exec backend sh -c "ruff check . && ruff format --check ."
 docker compose exec frontend npm run lint
 docker compose exec backend python manage.py run_agent_eval --pausa 20   # eval del agente (necesita LLM)
 ```
 
-### Variables de entorno
+[↑ Índice](#indice)
+
+<a id="variables"></a>
+
+### 2. Variables de entorno
 
 Todas tienen valor por defecto en `backend/config/settings.py` o en `docker-compose.yml`;
 `.env.example` es la referencia. Solo el servicio `backend` recibe `.env`: el contenedor de Vite no
@@ -46,19 +238,41 @@ ve ninguna clave.
 | `OPENWEATHER_API_KEY` | Clave de OpenWeather; sin ella se usan los datos guardados |
 | `OPENWEATHER_TIMEOUT_SECONDS`, `OPENWEATHER_MAX_RETRIES` | Timeout y reintentos del cliente |
 | `WEATHER_CACHE_TTL_SECONDS` | TTL de la lectura actual en Redis (600 s) |
-| `TRACKED_CITIES` | Reservada para el refresco con Celery, que no se implementó (ver Decisiones); hoy no se lee |
-| `LLM_MODEL`, `LLM_API_KEY` | Modelo del agente (sintaxis de LiteLLM) y su clave; ver [LLM del agente](#llm-del-agente) |
+| `TRACKED_CITIES` | Reservada para el refresco con Celery, que no se implementó (ver [Decisiones](#decisiones)); hoy no se lee |
+| `LLM_MODEL`, `LLM_API_KEY` | Modelo del agente (sintaxis de LiteLLM) y su clave; ver [LLM del agente](#llm) |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | Timeout por llamada al LLM y reintentos ante errores transitorios |
 | `VITE_API_URL`, `VITE_WS_URL` | URLs públicas que usa el frontend (se incrustan en el bundle: nunca una clave aquí) |
 | `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD` | Autenticación básica de todo el sitio; vacías (por defecto, en local) = desactivada |
 
-### Deploy en Render
+[↑ Índice](#indice)
 
-El deploy público usa `render.yaml` (Blueprint) y `Dockerfile.deploy`: **un solo servicio web**
-que compila el frontend y lo sirve desde Django con WhiteNoise, más un Postgres y un Key Value
-(Redis) gestionados, todos en el plan gratuito. Todo el sitio (página, API y WebSocket) pide
-usuario y contraseña con autenticación básica; solo `/api/health/` queda abierto para el
-healthcheck de Render.
+<a id="deploy"></a>
+
+### 3. Deploy en Render
+
+URL pública: **<https://weather-dashboard-bime.onrender.com>** (credenciales por privado).
+
+El deploy usa `render.yaml` (Blueprint) y `Dockerfile.deploy`: **un solo servicio web** que
+compila el frontend y lo sirve desde Django con WhiteNoise, más un Postgres y un Key Value (Redis)
+gestionados, todos en el plan gratuito y en la región Virginia.
+
+```mermaid
+flowchart LR
+    U[Navegador] -- "HTTPS + Basic Auth" --> W["weather-dashboard<br/>Docker · Django + React compilado"]
+    W --> PG[(weather-db<br/>PostgreSQL)]
+    W --> KV[(weather-cache<br/>Key Value)]
+    W --> OW[OpenWeather]
+    W --> LLM[Gemini]
+```
+
+- Todo el sitio (página, API y WebSocket) pide usuario y contraseña con autenticación básica; solo
+  `/api/health/` queda abierto para el healthcheck de Render.
+- `ALLOWED_HOSTS` toma el dominio de `RENDER_EXTERNAL_HOSTNAME`, que inyecta Render, y
+  `entrypoint.sh` escucha en `$PORT`.
+- El frontend se compila con `VITE_API_URL=/api` y `VITE_WS_URL=/ws/weather/`: rutas del mismo
+  origen, y el WebSocket usa `wss://` cuando la página va por HTTPS.
+
+Para desplegarlo en otra cuenta:
 
 1. En <https://dashboard.render.com>: **New → Blueprint** y elegir este repositorio, rama `main`.
 2. Render pide las variables marcadas `sync: false`: `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD`,
@@ -66,9 +280,11 @@ healthcheck de Render.
    `DJANGO_SECRET_KEY` se genera.
 3. **Deploy Blueprint**. Cada push a `main` vuelve a desplegar.
 
-La URL y las credenciales se entregan por privado, nunca en el repositorio.
+[↑ Índice](#indice)
 
-## 2. Arquitectura
+<a id="arquitectura"></a>
+
+### 4. Arquitectura y endpoints
 
 ```mermaid
 flowchart LR
@@ -87,7 +303,7 @@ flowchart LR
 |---|---|
 | `backend/weather/` | Modelo `WeatherData`, cliente OpenWeather, resolución por ciudad, histórico, CSV y consumer WebSocket |
 | `backend/agent/` | Conversaciones, runs, tool calls, las dos tools, el runner con LiteLLM y el eval set |
-| `backend/config/` | Settings (único lugar que lee variables de entorno), URLs, ASGI y el manejador de errores `{detail, code}` |
+| `backend/config/` | Settings (único lugar que lee variables de entorno), URLs, ASGI, autenticación básica y el manejador de errores `{detail, code}` |
 | `frontend/src/features/` | `dashboard/` (selector, tarjetas, gráficos), `history/` (tabla, filtros, CSV), `agent/` (chat) |
 | `frontend/src/realtime/` | WebSocket con reconexión, pastilla de estado y avisos de datos nuevos |
 | `frontend/src/shared/` | Cliente HTTP, formato, tema y el store de las ciudades comparadas |
@@ -106,7 +322,11 @@ Endpoints (contrato completo en `CLAUDE.md §3`):
 
 Los errores siempre tienen la forma `{ "detail": "mensaje legible", "code": "codigo_estable" }`.
 
-## 3. Resolución por ciudad
+[↑ Índice](#indice)
+
+<a id="resolucion"></a>
+
+### 5. Resolución por ciudad
 
 Cada ciudad del par (A y B) se resuelve **por separado** en `resolve_city_weather`: si una falla,
 la otra se devuelve normal y `/api/dashboard-data/` responde 200 con el error dentro de la ciudad.
@@ -125,7 +345,7 @@ flowchart TD
     F -- no --> E["status = error<br/>con reference WX-XXXXXX"]
 ```
 
-| `source` | Significado | Qué muestra la UI |
+| `source` | Significado | Etiqueta en la UI |
 |---|---|---|
 | `cache` | Lectura vigente en Redis | "Cache Redis · TTL 10 min" |
 | `api` | Recién traída de OpenWeather | "API OpenWeather" |
@@ -137,12 +357,15 @@ flowchart TD
 - El evento WebSocket se emite en `transaction.on_commit`, así el navegador nunca recibe el id de
   una fila que aún no existe. Si Redis falla en ese momento, la lectura ya está guardada y solo se
   loguea el fallo.
-- El `reference` del error (`WX-7F3A2C`) aparece también en el log del servidor, para cruzar lo
-  que vio el usuario con su traza.
+- El `reference` del error (`WX-7F3A2C`) aparece también en el log del servidor.
 - Con alguna ciudad en `db_fallback`, el frontend vuelve a pedir el dashboard cada minuto hasta
   que OpenWeather responda.
 
-## 4. Cache
+[↑ Índice](#indice)
+
+<a id="cache"></a>
+
+### 6. Cache
 
 | Clave | TTL | Qué guarda | Por qué |
 |---|---|---|---|
@@ -156,13 +379,17 @@ flowchart TD
 - En el frontend, React Query marca los datos como frescos 30 s: el backend ya cachea y así no se
   repite la petición al cambiar de pestaña.
 
-## 5. Diseño del agente
+[↑ Índice](#indice)
 
-El usuario pregunta en lenguaje natural ("¿Cuál fue la temperatura promedio en Bogotá en los
-últimos 7 días?") y el agente responde **solo** con lo que devuelven dos tools sobre el histórico
-guardado. Nunca consulta OpenWeather, nunca ejecuta SQL ni URLs y no hace pronósticos.
+<a id="agente-tecnico"></a>
 
-### Tools
+### 7. Diseño del agente
+
+El agente responde **solo** con lo que devuelven dos tools sobre el histórico guardado. Nunca
+consulta OpenWeather, nunca ejecuta SQL ni URLs y no hace pronósticos. Qué ve el usuario:
+[El agente del clima](#agente-funcional).
+
+#### Tools
 
 | Tool | Argumentos | Devuelve |
 |---|---|---|
@@ -171,7 +398,7 @@ guardado. Nunca consulta OpenWeather, nunca ejecuta SQL ni URLs y no hace pronó
 
 El prompt obliga a que toda cifra salga de `calcular_estadistica`: el modelo no hace cuentas.
 
-### Validación
+#### Validación
 
 Los argumentos que manda el LLM se validan con **pydantic** (`agent/schemas.py`) antes de tocar
 la BD:
@@ -188,9 +415,9 @@ Un argumento inválido no lanza excepción: vuelve al LLM como `{"ok": false, "e
 reintentar adivinando. Un fallo inesperado de una tool vuelve como `error_interno` (la traza solo
 va al log).
 
-### Evidencia
+#### Evidencia
 
-Cada salida con datos trae la evidencia que se muestra como chips en el chat:
+Cada salida con datos trae la evidencia que el chat muestra como chips:
 
 ```json
 { "ciudad": "Bogota", "filtros": { "desde": "2026-11-18T00:00:00Z", "hasta": "2026-11-25T23:59:59Z" },
@@ -201,23 +428,23 @@ Cada salida con datos trae la evidencia que se muestra como chips en el chat:
 La respuesta cita ciudad, período y cantidad de registros ("Promedio de 13,85 °C en Bogotá, 7
 registros del 18 al 25 de nov.").
 
-### Abstención
+#### Abstención
 
 | Caso | Qué hace | Estado del run |
 |---|---|---|
 | No hay filas en el rango | La tool devuelve `aviso: "sin_datos"` e `historico_desde`; el agente lo dice y no estima | `abstained` |
-| Falta la ciudad o la métrica | Pregunta antes de llamar tools; la UI ofrece las ciudades con datos como respuestas rápidas | `needs_clarification` |
+| Falta la ciudad o la métrica | Pregunta antes de llamar tools; la respuesta trae `suggestions` con las ciudades que tienen datos | `needs_clarification` |
 | Pronóstico o algo fuera del histórico | Explica que solo tiene lecturas pasadas, sin llamar tools | `needs_clarification` |
 | Argumentos inválidos | Explica la corrección (p. ej. fechas al revés) | `failed` · `argumentos_invalidos` |
 
-### Hora local
+#### Hora local
 
 El frontend manda la zona del navegador (`timezone`, p. ej. `America/Bogota`) con cada pregunta.
-El prompt lleva la hora actual en UTC y en esa zona: el usuario dice "hoy" o "desde las 7" en su
-hora, el agente lo convierte a UTC para las tools y responde en hora local. Sin la hora en el
-prompt, el modelo la inventaba al resolver "las últimas 3 horas".
+El prompt lleva la hora actual en UTC y en esa zona: el agente convierte "hoy" o "desde las 7" a
+UTC para las tools y responde en hora local. Sin la hora en el prompt, el modelo la inventaba al
+resolver "las últimas 3 horas".
 
-### Persistencia de runs
+#### Persistencia de runs
 
 | Modelo | Qué guarda |
 |---|---|
@@ -232,9 +459,9 @@ prompt, el modelo la inventaba al resolver "las últimas 3 horas".
   caracteres, 20 ids). Al frontend solo llegan resúmenes de cada tool call.
 - El bucle tiene un máximo de 6 iteraciones (pregunta → tools → respuesta).
 - Errores del LLM: no se crea mensaje del asistente; la pregunta queda guardada y la API responde
-  con el `run_reference` (tabla en [LLM del agente](#llm-del-agente)).
+  con el `run_reference` (tabla en [LLM del agente](#llm)).
 
-### Eval set
+#### Eval set
 
 Siete preguntas en `backend/agent/evals/preguntas.json`: tres con cifras que se contrastan con un
 `aggregate` directo sobre la BD en el momento de correrlo (no hay datos fijos), y cuatro de
@@ -253,18 +480,19 @@ resultado se guarda dentro del contenedor; para traerlo al repo:
 
 **Último resultado** (2026-11-25, `gemini/gemini-3.5-flash-lite`): **6/6 = 100 %**, con 1 caso
 omitido (`max_viento_medellin` pregunta por "ayer" y las primeras lecturas guardadas ya son del
-25/11 en UTC).
-Detalle en `backend/agent/evals/resultados.json`.
+25/11 en UTC). Detalle en `backend/agent/evals/resultados.json`.
 
-### LLM del agente
+<a id="llm"></a>
+
+#### LLM del agente
 
 El agente usa **LiteLLM** (SDK) en una única función (`backend/agent/llm.py`). El proveedor
 se cambia solo con `.env`, sin tocar código: `LLM_MODEL` con el formato de LiteLLM
 (`proveedor/modelo`) y `LLM_API_KEY` con la clave de ese proveedor. Después basta con
 `docker compose up -d backend` para recrear el contenedor con la configuración nueva.
 
-**Modelo usado en el desarrollo y el eval:** `gemini/gemini-3.5-flash-lite` (Google AI Studio,
-capa gratuita).
+**Modelo usado en el desarrollo, el eval y el deploy:** `gemini/gemini-3.5-flash-lite` (Google
+AI Studio, capa gratuita).
 
 ```dotenv
 LLM_MODEL=gemini/gemini-3.5-flash-lite
@@ -301,7 +529,11 @@ traen `run_reference` (p. ej. `run_7c21`), que también aparece en el log.
 No se fija `temperature`: cada proveedor usa su valor por defecto, porque con los modelos Gemini 3
 un valor de 0 degrada el razonamiento.
 
-## 6. Decisiones y alternativas descartadas
+[↑ Índice](#indice)
+
+<a id="decisiones"></a>
+
+### 8. Decisiones y alternativas descartadas
 
 **Datos y backend**
 
@@ -359,30 +591,11 @@ un valor de 0 degrada el razonamiento.
   Django, porque este no ve las conexiones WebSocket. Compara en tiempo constante y se apaga si
   `BASIC_AUTH_PASSWORD` está vacía, así el desarrollo local no cambia.
 
-## 7. Limitaciones conocidas
+[↑ Índice](#indice)
 
-- **Cuota gratuita de OpenWeather** (60 llamadas/min): la cache de 10 min la protege, pero muchas
-  ciudades distintas seguidas pueden agotarla; entonces se ve el respaldo de BD.
-- **El histórico solo crece con consultas reales.** Una ciudad nueva empieza con un punto y el
-  gráfico de 24 h se llena con el uso. Sin Celery no hay refresco en segundo plano.
-- **Días en UTC.** Los filtros, el CSV y los chips de evidencia usan días UTC; de noche en Colombia
-  (desde las 19:00) una lectura cae en el día UTC siguiente. El texto del agente sí responde en hora
-  local.
-- **Agente sin streaming**: mientras responde solo se ve "Consultando el histórico…", no el
-  progreso por tool.
-- **Capa gratuita del LLM**: `gemini-3.5-flash` gratis solo permite 20 peticiones al día y 5 por
-  minuto (un eval completo gasta unas 12; por eso se usa `flash-lite`). Con alta demanda Gemini
-  responde 503 intermitentes; los reintentos los absorben casi siempre y, si persisten, el chat
-  muestra el error con Reintentar.
-- **Un error de tool no trae la corrección en un botón**: la propone el texto del LLM.
-- **Sin cuentas de usuario**: el deploy tiene una sola credencial básica compartida y las
-  conversaciones del agente son globales.
-- **Plan gratuito de Render**: el servicio se duerme tras 15 min sin tráfico y la primera visita
-  tarda alrededor de 1 min en despertarlo; el Postgres gratuito caduca a los 30 días; el Key Value
-  gratuito no persiste (da igual: solo guarda cache y mensajes de Channels).
-- **Bundle del frontend > 500 kB** (Ant Design completo); no se hizo code-splitting.
+<a id="harness"></a>
 
-## 8. Harness de IA
+### 9. Harness de IA
 
 El proyecto se desarrolló con **Claude Code** dentro de un harness versionado en el repo:
 
@@ -395,12 +608,14 @@ El proyecto se desarrolló con **Claude Code** dentro de un harness versionado e
 | `docs/prototipo-estados.md` | Textos y estados de cada pantalla, copiados del prototipo hecho en Claude Design |
 | `docs/progreso.md` | Memoria entre sesiones: estado de cada fase, decisiones y cómo verificar |
 
-Se trabajó en 8 fases. Cada una empezó con un plan citando las HUs, terminó con tests, lint y una
-verificación contra el stack real (capturas headless del navegador para el frontend), y cerró
-actualizando `docs/progreso.md` antes de un `/clear`.
+Se trabajó en 8 fases más el deploy. Cada una empezó con un plan citando las HUs, terminó con
+tests, lint y una verificación contra el stack real (capturas headless del navegador para el
+frontend), y cerró actualizando `docs/progreso.md` antes de un `/clear`.
 
 Revisado a mano en cada fase: el diff completo, que los nombres coincidieran con el contrato, que no
 hubiera claves en el diff ni en los logs, las pantallas contra el prototipo y las respuestas del
 agente con el LLM real. Varias decisiones salieron de esa revisión: quitar el seed sintético,
 ajustar el dashboard al prototipo, dar al agente la hora y la zona del usuario, y subir el máximo
 de iteraciones.
+
+[↑ Índice](#indice)
