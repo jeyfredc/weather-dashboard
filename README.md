@@ -506,14 +506,40 @@ Cómo obtener una clave gratis: entra a <https://aistudio.google.com> con una cu
 **Get API key** → **Create API key**. No pide tarjeta. La clave va solo en `.env` (está en
 `.gitignore`); nunca en una variable `VITE_*` ni en el frontend.
 
-Otros proveedores que funcionan cambiando solo esas dos líneas:
+Para cambiar de proveedor se cambian **las dos líneas a la vez**: `LLM_MODEL` con el formato
+`proveedor/modelo` de LiteLLM (el prefijo le dice a qué API llamar) y `LLM_API_KEY` con la clave
+**de ese proveedor**; la de uno no sirve para otro. Luego `docker compose up -d backend`
+(`restart` no vuelve a leer el `.env`).
 
-| Proveedor | `LLM_MODEL` | Clave |
+| Proveedor | Dónde se crea la clave | La clave empieza por |
 |---|---|---|
-| Google Gemini (gratis) | `gemini/gemini-3.5-flash-lite` | <https://aistudio.google.com> |
-| Groq (gratis) | `groq/openai/gpt-oss-20b` | <https://console.groq.com> |
-| OpenAI | `gpt-4o-mini` | <https://platform.openai.com> |
-| Anthropic | `anthropic/claude-haiku-5-5` | <https://console.anthropic.com> |
+| Google Gemini (gratis) | <https://aistudio.google.com> → Get API key | `AIza` |
+| Groq (gratis) | <https://console.groq.com/keys> → Create API Key | `gsk_` |
+| OpenAI | <https://platform.openai.com/api-keys> | `sk-` |
+| Anthropic | <https://console.anthropic.com> → API Keys | `sk-ant-` |
+
+Lo que va en `.env` con cada uno:
+
+```dotenv
+# Google Gemini
+LLM_MODEL=gemini/gemini-3.5-flash-lite
+LLM_API_KEY=AIza...
+
+# Groq
+LLM_MODEL=groq/openai/gpt-oss-20b
+LLM_API_KEY=gsk_...
+
+# OpenAI (sin prefijo: LiteLLM asume OpenAI)
+LLM_MODEL=gpt-4o-mini
+LLM_API_KEY=sk-...
+
+# Anthropic
+LLM_MODEL=anthropic/claude-haiku-5-5
+LLM_API_KEY=sk-ant-...
+```
+
+En el deploy de Render se cambian las mismas dos variables en el servicio `weather-dashboard` →
+*Environment*; el `.env` local no le afecta.
 
 Comportamiento ante fallos (el detalle técnico queda solo en los logs del servidor; la clave y el
 texto de la excepción del proveedor nunca se devuelven ni se loguean):
