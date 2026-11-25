@@ -1,3 +1,5 @@
+import unicodedata
+
 CITY_MAX_LENGTH = 80
 ALLOWED_PUNCTUATION = set(" -'.")
 
@@ -19,3 +21,9 @@ def normalize_city(value: str) -> str:
             "apóstrofos y puntos."
         )
     return name
+
+
+def fold_city(name: str) -> str:
+    """Clave de comparación sin tildes ni mayúsculas: 'Bogotá' y 'bogota' dan lo mismo."""
+    decomposed = unicodedata.normalize("NFKD", name)
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()

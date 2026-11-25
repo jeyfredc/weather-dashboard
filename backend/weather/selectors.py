@@ -2,6 +2,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from django.db.models import Avg, Count, Max, Min, QuerySet
 
+from weather.cities import fold_city
 from weather.models import WeatherData
 
 SERIES_MAX_POINTS = 500
@@ -50,6 +51,43 @@ def city_series(city: str, since: datetime) -> list[dict]:
         .values("timestamp", "temperature", "humidity", "wind_speed")[:SERIES_MAX_POINTS]
     )
     return list(reversed(rows))
+
+
+def readings_between(
+    city: str | None, start: datetime | None = None, end: datetime | None = None
+) -> QuerySet[WeatherData]:
+    """Lecturas de una ciudad (o de todas) entre dos instantes inclusivos, más recientes primero."""
+    queryset = WeatherData.objects.all()
+    if city:
+        queryset = queryset.filter(city=city)
+    if start:
+        queryset = queryset.filter(timestamp__gte=start)
+    if end:
+        queryset = queryset.filter(timestamp__lte=end)
+    return queryset.order_by("-timestamp")
+
+
+def first_reading_at(city: str) -> datetime | None:
+    """Momento de la primera lectura guardada de la ciudad, o None si nunca se consultó."""
+    return (
+        WeatherData.objects.filter(city=city)
+        .order_by("timestamp")
+        .values_list("timestamp", flat=True)
+        .first()
+    )
+
+
+def cities_with_readings(limit: int | None = None) -> list[str]:
+    """Ciudades que tienen lecturas guardadas, en orden alfabético."""
+    return list(
+        WeatherData.objects.order_by("city").values_list("city", flat=True).distinct()[:limit]
+    )
+
+
+def stored_city_name(city: str) -> str:
+    """Nombre guardado de la ciudad sin mirar tildes ni mayúsculas ('Bogotá' → 'Bogota')."""
+    wanted = fold_city(city)
+    return next((name for name in cities_with_readings() if fold_city(name) == wanted), city)
 
 
 def start_of_day(day: date) -> datetime:

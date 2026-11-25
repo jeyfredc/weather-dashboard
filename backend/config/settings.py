@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "channels",
     "weather",
+    "agent",
 ]
 
 MIDDLEWARE = [
@@ -75,6 +76,11 @@ OPENWEATHER_API_KEY = os.environ.get("OPENWEATHER_API_KEY", "")
 OPENWEATHER_TIMEOUT_SECONDS = float(os.environ.get("OPENWEATHER_TIMEOUT_SECONDS", "5"))
 OPENWEATHER_MAX_RETRIES = int(os.environ.get("OPENWEATHER_MAX_RETRIES", "2"))
 WEATHER_CACHE_TTL_SECONDS = int(os.environ.get("WEATHER_CACHE_TTL_SECONDS", "600"))
+
+# Cambiar de proveedor es cambiar LLM_MODEL (sintaxis de LiteLLM) y su clave.
+LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "30"))
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 # El front lee el nombre del CSV de esta cabecera; sin exponerla, CORS la oculta.

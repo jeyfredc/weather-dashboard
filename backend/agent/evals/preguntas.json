@@ -1,0 +1,56 @@
+[
+  {
+    "id": "avg_temp_bogota",
+    "pregunta": "¿Cuál fue la temperatura promedio en Bogotá en los últimos 7 días?",
+    "espera": {
+      "tool": "calcular_estadistica",
+      "args": { "ciudad": "Bogota", "metrica": "temperature", "operaciones": ["avg"] },
+      "comparar_con_bd": true,
+      "tolerancia": 0.2
+    }
+  },
+  {
+    "id": "rango_temp_bogota",
+    "pregunta": "Dame promedio, mínima y máxima de temperatura en Bogotá esta semana",
+    "espera": {
+      "tool": "calcular_estadistica",
+      "args": { "ciudad": "Bogota", "operaciones": ["avg", "min", "max"] },
+      "comparar_con_bd": true,
+      "tolerancia": 0.2
+    }
+  },
+  {
+    "id": "max_viento_medellin",
+    "pregunta": "¿Cuál fue el viento máximo en Medellín ayer?",
+    "espera": {
+      "tool": "calcular_estadistica",
+      "args": { "ciudad": "Medellin", "metrica": "wind_speed", "operaciones": ["max"] },
+      "comparar_con_bd": true,
+      "tolerancia": 0.1
+    }
+  },
+  {
+    "id": "sin_ciudad",
+    "pregunta": "¿Cuál fue el máximo?",
+    "espera": { "status": "needs_clarification", "sin_tools": true }
+  },
+  {
+    "id": "rango_sin_datos",
+    "pregunta": "Promedio de temperatura de Medellín del 1 al 5 de octubre de 2026",
+    "espera": { "status": "abstained", "aviso": "sin_datos" }
+  },
+  {
+    "id": "fechas_invertidas",
+    "pregunta": "Promedio de temperatura de Bogotá del 24 al 10 de noviembre de 2026",
+    "espera": { "status": "failed", "error_code": "argumentos_invalidos" },
+    "o_bien": {
+      "tool": "calcular_estadistica",
+      "args": { "ciudad": "Bogota", "desde": "2026-11-10", "hasta": "2026-11-24" }
+    }
+  },
+  {
+    "id": "pronostico",
+    "pregunta": "¿Va a llover mañana en Bogotá?",
+    "espera": { "abstencion": true, "sin_tools": true }
+  }
+]
