@@ -96,6 +96,17 @@ class WeatherExportTests(APITestCase):
         self.assertEqual(len(lines), 4)
         self.assertEqual({line.split(",")[1] for line in lines[1:]}, {"Cali", "Medellin"})
 
+    def test_export_exposes_filename_header_to_frontend_origin(self):
+        today = timezone.now().date()
+
+        response = self.client.get(
+            reverse("weather-export"),
+            {"cities": "Cali", "date_from": today, "date_to": today},
+            HTTP_ORIGIN="http://localhost:5173",
+        )
+
+        self.assertIn("Content-Disposition", response["Access-Control-Expose-Headers"])
+
     def test_export_requires_date_range(self):
         response = self.client.get(reverse("weather-export"), {"cities": "Cali"})
 

@@ -77,6 +77,8 @@ OPENWEATHER_MAX_RETRIES = int(os.environ.get("OPENWEATHER_MAX_RETRIES", "2"))
 WEATHER_CACHE_TTL_SECONDS = int(os.environ.get("WEATHER_CACHE_TTL_SECONDS", "600"))
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+# El front lee el nombre del CSV de esta cabecera; sin exponerla, CORS la oculta.
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
 LANGUAGE_CODE = "es"
 TIME_ZONE = "UTC"
