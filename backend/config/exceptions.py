@@ -1,9 +1,13 @@
-from rest_framework.exceptions import ValidationError
+from django.http import Http404
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import exception_handler
 
 
 def api_exception_handler(exc, context):
     """Da a todo error de DRF la forma del contrato: {"detail": "...", "code": "..."}."""
+    if isinstance(exc, Http404):
+        # get_object_or_404 lanza el Http404 de Django, que no trae `detail` ni código.
+        exc = NotFound()
     response = exception_handler(exc, context)
     if response is None:
         return None
