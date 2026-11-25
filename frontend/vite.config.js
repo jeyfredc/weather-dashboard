@@ -7,5 +7,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    // En Docker sobre Windows/macOS el bind mount no propaga eventos de archivos; sin polling no hay recarga.
+    watch: { usePolling: true, interval: 300 },
   },
 });

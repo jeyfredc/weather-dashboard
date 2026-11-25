@@ -10,7 +10,7 @@ Breve: estado, no historia.
 | 1 | Docker y esqueleto | hecho | _anótalo tú_ | `08fa477`, `48fb031`, `1dec0ea` |
 | 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
-| 4 | Frontend dashboard | pendiente | | |
+| 4 | Frontend dashboard | hecho (sin commit) | _anótalo tú_ | |
 | 5 | Frontend histórico + tiempo real | pendiente | | |
 | 6 | Agente backend | pendiente | | |
 | 7 | Agente frontend | pendiente | | |
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 4: frontend del dashboard (selección de dos ciudades, tarjetas con `source`, gráfico) consumiendo `/api/dashboard-data/`.
+Fase 5: tabla del histórico (`HistoryToolbar`, `HistoryTable`, `ExportCsvButton`), `useWeatherSocket` + `useLiveStore` + `ConnectionStatus`, Tag "Nuevo" en `CityCard` y punto resaltado en `TrendChart`. Al store hay que sumarle `cityFilter`, `dateRange`, `page` y `pageSize`, y reiniciarlos dentro de `setCity`/`swapCities`.
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -37,8 +37,16 @@ Fase 4: frontend del dashboard (selección de dos ciudades, tarjetas con `source
 - 2026-11-24 · El `Dockerfile` del backend quita CRLF de `entrypoint.sh` · el repo se trabaja en Windows.
 - 2026-11-24 · `on_commit(..., robust=True)` para el broadcast · si Redis cae después de guardar, la lectura ya está en BD: se loguea el fallo del WebSocket y la petición responde normal.
 - 2026-11-24 · El `timestamp` del evento WS usa el `DateTimeField` de DRF · mismo formato (`...Z`) que la API REST.
+- 2026-11-24 · Sugerencias del `CitySelect`: lista fija (Bogota, Medellin, Cali, Cartagena, Barranquilla, Bucaramanga) más lo escrito si es válido · `TRACKED_CITIES` es del backend y no hay endpoint de ciudades consultadas. Va al README › Decisiones.
+- 2026-11-24 · El front normaliza la ciudad como el backend (trim + mayúscula inicial, conservando tildes) para que `sameCity` deshabilite la misma ciudad en el otro selector.
+- 2026-11-24 · `useComparisonStore` solo tiene `cities`, `hours`, `setCity` y `swapCities`; el estado de la tabla entra en la fase 5.
+- 2026-11-24 · `TrendChart` une las series en filas `{ time, A, B }` con `connectNulls` y pone ticks fijos en la ventana de 24 h · con escala de tiempo Recharts solo marcaba los instantes con datos.
+- 2026-11-24 · `vite.config.js` con `watch.usePolling` · en Docker sobre Windows el bind mount no propaga los cambios y Vite servía archivos viejos.
+- 2026-11-24 · `apiGet` convierte el fallo de red en `ApiError(0, 'network_error', ...)` · el `TypeError` del navegador no es legible.
 
 ## Pendientes y deuda conocida
+
+- El botón "Preguntar al agente" (y su `FloatButton` en móvil) aún no está en el dashboard: entra con el `AgentPanel` en la fase 7.
 
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
@@ -76,3 +84,10 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Connection: Upgrade" -H "Upgrade: w
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
   -H "Origin: http://localhost:5173" --max-time 3 localhost:8000/ws/weather/   # 101
 ```
+
+**Fase 4** · verificada el 2026-11-24 con capturas headless (Edge + DevTools) a 1280 y 375 px: tarjetas lado a lado en desktop y filas por métrica en móvil, sin scroll horizontal; `first_fetch` con aviso y nota de "al menos 2 lecturas"; `db_fallback` (simulado en el navegador) con banner, etiqueta "Dato guardado" y tramo sombreado; ciudad inexistente (`Zzqxw`) con error, `reference` y Reintentar, y la otra ciudad normal. Lint y build limpios.
+```bash
+docker compose up -d --build -V frontend     # -V renueva el volumen de node_modules (hay dependencias nuevas)
+docker compose exec frontend npm run lint
+```
+Abrir <http://localhost:5173>: cambiar una ciudad (skeleton y luego tarjetas), intercambiar (el color sigue a la posición), escribir una ciudad libre (p. ej. "Pereira") y una inexistente para ver el error por ciudad. Probar a 375 px con las DevTools.
