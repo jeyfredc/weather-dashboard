@@ -511,31 +511,31 @@ Para cambiar de proveedor se cambian **las dos líneas a la vez**: `LLM_MODEL` c
 **de ese proveedor**; la de uno no sirve para otro. Luego `docker compose up -d backend`
 (`restart` no vuelve a leer el `.env`).
 
-| Proveedor | Dónde se crea la clave | La clave empieza por |
-|---|---|---|
-| Google Gemini (gratis) | <https://aistudio.google.com> → Get API key | `AIza` |
-| Groq (gratis) | <https://console.groq.com/keys> → Create API Key | `gsk_` |
-| OpenAI | <https://platform.openai.com/api-keys> | `sk-` |
-| Anthropic | <https://console.anthropic.com> → API Keys | `sk-ant-` |
+| Proveedor | Dónde se crea la clave |
+|---|---|
+| Google Gemini (gratis) | <https://aistudio.google.com> → Get API key |
+| Groq (gratis) | <https://console.groq.com/keys> → Create API Key |
+| OpenAI | <https://platform.openai.com/api-keys> |
+| Anthropic | <https://console.anthropic.com> → API Keys |
 
 Lo que va en `.env` con cada uno:
 
 ```dotenv
 # Google Gemini
 LLM_MODEL=gemini/gemini-3.5-flash-lite
-LLM_API_KEY=AIza...
+LLM_API_KEY=tu-clave-de-gemini
 
 # Groq
 LLM_MODEL=groq/openai/gpt-oss-20b
-LLM_API_KEY=gsk_...
+LLM_API_KEY=tu-clave-de-groq
 
 # OpenAI (sin prefijo: LiteLLM asume OpenAI)
 LLM_MODEL=gpt-4o-mini
-LLM_API_KEY=sk-...
+LLM_API_KEY=tu-clave-de-openai
 
 # Anthropic
 LLM_MODEL=anthropic/claude-haiku-5-5
-LLM_API_KEY=sk-ant-...
+LLM_API_KEY=tu-clave-de-anthropic
 ```
 
 En el deploy de Render se cambian las mismas dos variables en el servicio `weather-dashboard` →
