@@ -12,7 +12,7 @@ Breve: estado, no historia.
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
 | 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
-| 6 | Agente backend | hecho (eval sin correr: falta clave) | _anótalo tú_ | ver git log |
+| 6 | Agente backend | hecho (eval sin correr: falta clave) | _anótalo tú_ | `6c3662e`, `5cd600f` |
 | 7 | Agente frontend | pendiente | | |
 | 8 | Entrega | pendiente | | |
 
