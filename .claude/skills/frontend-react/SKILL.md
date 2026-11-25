@@ -1,6 +1,6 @@
 ---
 name: frontend-react
-description: Guía para implementar o modificar el frontend del Weather Dashboard (React + Vite + Ant Design + Zustand + TanStack React Query + Recharts). Úsala siempre que vayas a tocar algo dentro de frontend/ — selección e intercambio de ciudades, tarjetas, gráfico, tabla del histórico, export CSV, WebSocket de datos nuevos, estados de carga/error/fallback/primera consulta, responsive o el AgentPanel del chat.
+description: Guía para implementar o modificar el frontend del Weather Dashboard (React + Vite + Ant Design + Zustand + TanStack React Query + ECharts). Úsala siempre que vayas a tocar algo dentro de frontend/ — selección e intercambio de ciudades, tarjetas, gráfico, tabla del histórico, export CSV, WebSocket de datos nuevos, estados de carga/error/fallback/primera consulta, responsive o el AgentPanel del chat.
 ---
 
 # Frontend React — Weather Dashboard
@@ -12,15 +12,16 @@ estilo). Esta skill dice *cómo* construir el frontend. Detalle de estado, cach�
 ## Stack
 
 React 18 · Vite 5 · JavaScript (`.jsx`) con JSDoc · antd 5 · @ant-design/icons · zustand 4 ·
-@tanstack/react-query 5 · recharts 2 · dayjs (ya viene con antd). Sin más dependencias de UI,
+@tanstack/react-query 5 · echarts 6 · dayjs (ya viene con antd). Sin más dependencias de UI,
 sin CSS-in-JS extra y **sin router**: es una sola página (el dashboard) y el agente es un panel encima.
 
-### Gráficos: Recharts
+### Gráficos: ECharts
 
-Se usa **Recharts** para la serie de temperatura/humedad de las dos ciudades:
-- Es declarativo en JSX (`<LineChart><Line/></LineChart>`), así que se lee igual que el resto de componentes AntD; quien revisa no tiene que descifrar un objeto de configuración.
-- `ResponsiveContainer` resuelve el ancho fluido sin código extra, clave para el responsive.
-- Cubre lo que pedimos (líneas, tooltip, leyenda, dos ejes) con un bundle menor que `@ant-design/plots` (G2) y sin el manejo manual de `ref`/`canvas` de Chart.js.
+Se usa **ECharts 6** solo en `TrendChart`, la serie de las dos ciudades:
+- El histórico tiene huecos de horas (solo crece con consultas reales). Los **cortes de eje** (`xAxis.breaks`, ECharts ≥ 6) comprimen esos tramos y se expanden con un clic, en vez de una recta larga que parece un dato.
+- Trae zoom (`dataZoom` inside + slider), tooltip por eje y animación del último punto (`effectScatter`) sin código propio.
+- Se registran solo los módulos usados desde `echarts/core` y se monta con `useRef` + `ResizeObserver` (hook `useEChart` en el mismo archivo), sin `echarts-for-react`.
+- En el tooltip la ciudad se escapa con `format.encodeHTML`: la escribe el usuario y el formatter devuelve HTML.
 
 ### Color por posición, no por ciudad
 
@@ -119,10 +120,10 @@ De arriba abajo: `CityPicker` → dos `CityCard` → `ComparisonChart` → tabla
 
 Si la ciudad viene con `status: "error"`, su tarjeta muestra `CityErrorResult` (`Result status="warning"`, `error.detail`, "Código de referencia: WX-7F3A2C" con `Typography.Text copyable`, botón "Reintentar" → `refetch`). **La otra tarjeta se ve normal.** El banner y la etiqueta son por ciudad, nunca globales.
 
-**Gráficos** (HU-04), dos componentes Recharts:
-- `TrendChart` (Recharts): "Serie temporal · últimas 24 h" con `Segmented` de métrica, leyenda arriba con "Unidad: °C", eje X relativo ("−24 h … ahora"). A en línea continua, **B en línea discontinua** (`strokeDasharray="7 4"`), además del color. Solo el último punto de cada serie lleva círculo; el que llegó por WS se resaltará en la fase 5.
-- `CurrentBarsChart`: "Comparación entre ciudades · ahora", barras horizontales hechas con `div` (no Recharts: son dos valores por métrica), **una por métrica, cada una con su propia escala fija** (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s; se amplía si un valor la supera). Al lado de `TrendChart` en `>= lg`.
-- Ciudad en `db_fallback`: tramo sombreado (`ReferenceArea` color de aviso) desde `observed_at` hasta ahora, con la nota "sin datos desde 10:17".
+**Gráficos** (HU-04), dos componentes:
+- `TrendChart` (ECharts): "Serie temporal · últimas 24 h" con `Segmented` de métrica, leyenda arriba con "Unidad: °C", eje X en hora local con los tramos sin lecturas de más de 2 h (o 1/12 de la ventana) comprimidos y etiquetados "03:27–11:54". A en línea continua, **B en línea discontinua** (`lineStyle.type: [7, 4]`), además del color. Solo el último punto de cada serie lleva círculo; el que llegó por WS late (`effectScatter`). Tooltip con cada ciudad y la diferencia A − B si midieron a la vez. Zoom (Ctrl + rueda, arrastre y barra) solo en `>= md`: en móvil arrastrar debe desplazar la página.
+- `CurrentBarsChart`: "Comparación entre ciudades · ahora", barras horizontales hechas con `div` (sin librería: son dos valores por métrica), **una por métrica, cada una con su propia escala fija** (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s; se amplía si un valor la supera). Al lado de `TrendChart` en `>= lg`.
+- Ciudad en `db_fallback`: tramo sombreado (`markArea` color de aviso) desde `observed_at` hasta ahora, con la nota "sin datos desde 10:17".
 - Ciudad con una sola lectura (`first_fetch`): se dibuja el punto y la nota "Se necesitan al menos 2 lecturas para dibujar la serie; aparecerá sola cuando lleguen datos."
 - Ciudad en error: sin línea, y la leyenda lo indica.
 

@@ -73,7 +73,9 @@ histórico usando solo dos tools tipadas, citando la evidencia y absteniéndose 
 2. El botón entre los selectores **intercambia** las ciudades. El color va con la posición: A
    azul, B naranja.
 3. Las tarjetas muestran la lectura actual; debajo, la **serie de 24 h** (pestañas Temperatura,
-   Humedad, Viento) y la **comparación** entre ciudades.
+   Humedad, Viento) y la **comparación** entre ciudades. En la serie, los tramos largos sin
+   lecturas se comprimen en el eje (clic para expandirlos), el tooltip da la diferencia entre las
+   dos ciudades y en escritorio hay zoom con Ctrl + rueda o con la barra inferior.
 
 **Histórico y CSV**
 
@@ -181,7 +183,8 @@ no hace pronósticos.
 - **Plan gratuito de Render:** el servicio se duerme tras 15 min sin tráfico (la primera visita
   tarda alrededor de 1 min); el Postgres gratuito caduca a los 30 días; el Key Value gratuito no
   persiste (da igual: solo guarda cache y mensajes de Channels).
-- **Bundle del frontend > 500 kB** (Ant Design completo); no se hizo code-splitting.
+- **Bundle del frontend de ~1,8 MB (588 kB gzip)**: Ant Design completo y ECharts (solo los
+  módulos usados, +85 kB gzip respecto a Recharts); no se hizo code-splitting.
 
 [↑ Índice](#indice)
 
@@ -586,8 +589,13 @@ un valor de 0 degrada el razonamiento.
   consultadas" porque el enunciado no lo pide.
 - **El front normaliza la ciudad igual que el backend**, para deshabilitar en un selector la
   ciudad ya elegida en el otro.
-- **Barras de la comparación actual con `div`** en lugar de Recharts: son dos valores por métrica
-  y así coincide con el prototipo. La serie de 24 h sí usa Recharts.
+- **Barras de la comparación actual con `div`** en lugar de una librería de gráficos: son dos
+  valores por métrica y así coincide con el prototipo.
+- **Serie temporal con ECharts 6 en lugar de Recharts**: el histórico solo crece con consultas
+  reales y tiene huecos de horas; los cortes de eje de ECharts (`xAxis.breaks`) comprimen esos
+  tramos en vez de dibujar una recta larga que parece un dato, y se expanden con un clic. Se
+  importan solo los módulos usados (`echarts/core`), sin `echarts-for-react`; Recharts salió del
+  proyecto porque solo lo usaba esta gráfica.
 - **WebSocket con reconexión exponencial** (`min(30 s, 1 s·2^n)` + azar) y, tras 5 fallos, un
   botón "Reconectar" en vez de reintentar para siempre.
 
