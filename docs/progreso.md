@@ -12,7 +12,7 @@ Breve: estado, no historia.
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
 | 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
-| 6 | Agente backend | hecho (eval sin correr: falta clave) | _anótalo tú_ | `6c3662e`, `5cd600f` |
+| 6 | Agente backend | hecho · eval 6/6 (1 omitido) | _anótalo tú_ | `6c3662e`, `5cd600f`, `638eed6` |
 | 7 | Agente frontend | pendiente | | |
 | 8 | Entrega | pendiente | | |
 
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Con `LLM_API_KEY` en `.env`: consultar Bogotá y Medellín en el dashboard, correr `run_agent_eval` y anotar el score. Luego fase 7: `AgentPanel` (contrato de `GET/POST messages` abajo, en Decisiones).
+Fase 7: `AgentPanel` (contrato de `GET/POST messages` abajo, en Decisiones). Opcional: mañana, con lecturas de un día anterior, repetir `run_agent_eval --pausa 20` para evaluar `max_viento_medellin` (hoy sale omitido).
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -64,7 +64,9 @@ Con `LLM_API_KEY` en `.env`: consultar Bogotá y Medellín en el dashboard, corr
 - 2026-11-25 · `AgentRun` añade `reference` (`run_` + 4 hex) y `suggestions` (ciudades con datos, solo en `needs_clarification`); la evidencia trae `id_min`/`id_max` para el chip "IDs 241…1247".
 - 2026-11-25 · Cualquier error de tool (`argumentos_invalidos`, `tool_desconocida`, `error_interno`) deja el run `failed` aunque el LLM se corrija después; el prompt le pide no reintentar adivinando.
 - 2026-11-25 · Error del LLM: no se crea mensaje del asistente; responde `{detail, code, run_reference}` con 503/504/429/502. Reintentar reenvía la pregunta y crea otro mensaje de usuario (queda duplicada en el historial). `AuthenticationError` (clave inválida) → 502 `llm_error`. Se loguea solo el tipo de excepción, nunca su texto.
-- 2026-11-25 · `drop_params=True` en LiteLLM · modelos que no aceptan `temperature=0` no rompen al cambiar `LLM_MODEL`.
+- 2026-11-25 · Sin `temperature` en la llamada a LiteLLM (cada proveedor usa su valor por defecto) · con Gemini 3, `temperature=0` degrada el razonamiento y puede causar bucles (aviso de LiteLLM). Se quitó también `drop_params`, que solo hacía falta por eso. Logger `LiteLLM` en WARNING y `suppress_debug_info` para no ensuciar los logs.
+- 2026-11-25 · LLM de desarrollo: **`gemini/gemini-3.5-flash-lite`** (Google AI Studio, capa gratuita). Descartados: `gemini-flash-latest` (503 "high demand" constante), `gemini-2.5-flash-lite` (no disponible para cuentas nuevas) y `gemini-3.5-flash` (la capa gratuita solo da **20 peticiones/día** y 5/min; se agotó con un par de evals). Va al README (modelo usado y cómo cambiarlo) y a Limitaciones (cuota gratuita y 503 por demanda).
+- 2026-11-25 · `LLM_MAX_RETRIES=2` (`num_retries` de LiteLLM) · el free tier de Gemini devuelve 503 transitorios; sin reintento el usuario veía "asistente no disponible" a menudo. Mismo criterio que `OPENWEATHER_MAX_RETRIES`. Variable nueva en `.env.example`; va al README. `run_agent_eval --pausa N` espera entre casos para no chocar con el límite por minuto.
 - 2026-11-25 · Contrato para la fase 7: `GET /agent/conversations/` → lista sin paginar (50 más recientes; el título es la primera pregunta). `GET …/messages/` → lista de mensajes; los del asistente con `run: {id, reference, status, model, duration_ms, tool_count, error_code, suggestions, evidence[{ciudad, metrica, desde, hasta, conteo, id_min, id_max, historico_desde}], tool_calls[{name, arguments_summary, result_summary, is_error}]}`. `POST …/messages/ {content}` → 201 `{message, run}`.
 - 2026-11-25 · `run_agent_eval` borra la conversación de cada caso al terminar (no ensucia el selector) y guarda `evals/resultados.json` solo al correr todos los casos. El backend no tiene bind mount: copiarlo con `docker compose cp backend:/app/agent/evals/resultados.json backend/agent/evals/`.
 - 2026-11-25 · Arreglo transversal: `config/exceptions.py` convertía el `Http404` de `get_object_or_404` en un 500 (no tiene `.detail`); ahora responde 404 `not_found`.
@@ -77,6 +79,7 @@ Con `LLM_API_KEY` en `.env`: consultar Bogotá y Medellín en el dashboard, corr
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
 - README › Decisiones y tabla de cache (claves `weather:current:{city}` 600 s y `weather:history:{city}:{hours}` 60 s) se escriben en la fase 8; las decisiones están arriba.
+- README: ya documenta el LLM (sección "LLM del agente": modelo usado, cómo obtener la clave, cómo cambiar de proveedor, errores, reintentos, eval y límites de la capa gratuita). En la fase 8 falta integrarlo con el resto: diseño del agente (tools, validación, evidencia, abstención, persistencia de runs), Decisiones, Limitaciones y tabla de cache.
 
 ## Cómo verificar lo hecho
 
@@ -129,13 +132,13 @@ docker compose exec backend python manage.py shell -c "from weather.models impor
 docker compose stop backend    # pastilla ámbar con cuenta atrás; `docker compose start backend` vuelve a "En vivo"
 ```
 
-**Fase 6** · verificada el 2026-11-25 **sin clave de LLM**: 56 tests (26 nuevos en `agent/tests/`, LLM siempre mockeado), ruff limpio. Contra el stack real: crear conversación → 201; `POST messages` → 503 `llm_no_configurado` con `run_reference`, la pregunta queda guardada y le da título a la conversación; conversación inexistente → 404 `not_found`; `run_agent_eval` sin clave → mensaje claro y código 1. **Falta**: correr el eval con un LLM real y anotar el score.
+**Fase 6** · verificada el 2026-11-25. Sin clave: 56 tests (26 nuevos en `agent/tests/`, LLM siempre mockeado), ruff limpio; `POST messages` → 503 `llm_no_configurado` con `run_reference` y la pregunta guardada; conversación inexistente → 404 `not_found`; `run_agent_eval` sin clave → código 1. Con `gemini/gemini-3.5-flash-lite`: **eval 6/6 = 100 % (1 omitido: `max_viento_medellin`, no hay lecturas de "ayer")**; resultado en `backend/agent/evals/resultados.json`. Corrió con `--pausa 20` y `LLM_MAX_RETRIES=2`.
 ```bash
 docker compose up -d --build backend
 docker compose exec backend python manage.py test agent
 curl -s -X POST localhost:8000/api/agent/conversations/ -H 'Content-Type: application/json' -d '{}'
 curl -s -X POST localhost:8000/api/agent/conversations/1/messages/ -H 'Content-Type: application/json' -d '{"content":"Temperatura promedio en Bogota"}'
 # Con LLM_API_KEY en .env y lecturas reales de Bogota y Medellin:
-docker compose exec backend python manage.py run_agent_eval          # o --case avg_temp_bogota
+docker compose exec backend python manage.py run_agent_eval --pausa 20   # capa gratuita de Gemini; o --case avg_temp_bogota
 ```
 
