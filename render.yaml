@@ -1,0 +1,67 @@
+# Blueprint de Render: servicio web (Django + frontend compilado), Postgres y Key Value (Redis).
+# Las claves van con sync: false: Render las pide al crear el Blueprint y nunca quedan en el repo.
+
+services:
+  - type: web
+    name: weather-dashboard
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile.deploy
+    dockerContext: .
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: weather-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: weather-db
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: weather-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: weather-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: weather-db
+          property: password
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: weather-cache
+          property: connectionString
+      - key: LLM_MODEL
+        value: gemini/gemini-3.5-flash-lite
+      - key: BASIC_AUTH_USERNAME
+        sync: false
+      - key: BASIC_AUTH_PASSWORD
+        sync: false
+      - key: OPENWEATHER_API_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: weather-cache
+    plan: free
+    region: virginia
+    # Lista vacía: solo accesible desde los servicios de la cuenta, no desde internet.
+    ipAllowList: []
+
+databases:
+  - name: weather-db
+    plan: free
+    region: virginia
+    databaseName: weather
+    user: weather
+    ipAllowList: []

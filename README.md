@@ -50,6 +50,23 @@ ve ninguna clave.
 | `LLM_MODEL`, `LLM_API_KEY` | Modelo del agente (sintaxis de LiteLLM) y su clave; ver [LLM del agente](#llm-del-agente) |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | Timeout por llamada al LLM y reintentos ante errores transitorios |
 | `VITE_API_URL`, `VITE_WS_URL` | URLs públicas que usa el frontend (se incrustan en el bundle: nunca una clave aquí) |
+| `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD` | Autenticación básica de todo el sitio; vacías (por defecto, en local) = desactivada |
+
+### Deploy en Render
+
+El deploy público usa `render.yaml` (Blueprint) y `Dockerfile.deploy`: **un solo servicio web**
+que compila el frontend y lo sirve desde Django con WhiteNoise, más un Postgres y un Key Value
+(Redis) gestionados, todos en el plan gratuito. Todo el sitio (página, API y WebSocket) pide
+usuario y contraseña con autenticación básica; solo `/api/health/` queda abierto para el
+healthcheck de Render.
+
+1. En <https://dashboard.render.com>: **New → Blueprint** y elegir este repositorio, rama `main`.
+2. Render pide las variables marcadas `sync: false`: `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD`,
+   `OPENWEATHER_API_KEY` y `LLM_API_KEY`. Las de la BD y Redis se enlazan solas y
+   `DJANGO_SECRET_KEY` se genera.
+3. **Deploy Blueprint**. Cada push a `main` vuelve a desplegar.
+
+La URL y las credenciales se entregan por privado, nunca en el repositorio.
 
 ## 2. Arquitectura
 
@@ -329,6 +346,19 @@ un valor de 0 degrada el razonamiento.
   demanda constantes), `gemini-2.5-flash-lite` (no disponible para cuentas nuevas) y
   `gemini-3.5-flash` (20 peticiones al día en la capa gratuita).
 
+**Deploy**
+
+- **Render en lugar de Heroku**: Heroku ya no tiene plan gratuito (este stack costaría unos
+  13 USD al mes); Render da servicio Docker con WebSocket, Postgres y Redis gratis, y el
+  `render.yaml` deja la infraestructura versionada.
+- **Un solo servicio con el frontend dentro de Django** (WhiteNoise, añadido a las dependencias
+  por esto): con un único origen el navegador pide las credenciales una vez y las reenvía a la
+  API y al WebSocket. Con frontend y backend separados habría que mandar credenciales entre
+  dominios con CORS, y el sitio estático de Render no admite autenticación básica.
+- **Autenticación básica como middleware ASGI** (`config/basic_auth.py`) y no como middleware de
+  Django, porque este no ve las conexiones WebSocket. Compara en tiempo constante y se apaga si
+  `BASIC_AUTH_PASSWORD` está vacía, así el desarrollo local no cambia.
+
 ## 7. Limitaciones conocidas
 
 - **Cuota gratuita de OpenWeather** (60 llamadas/min): la cache de 10 min la protege, pero muchas
@@ -345,8 +375,11 @@ un valor de 0 degrada el razonamiento.
   responde 503 intermitentes; los reintentos los absorben casi siempre y, si persisten, el chat
   muestra el error con Reintentar.
 - **Un error de tool no trae la corrección en un botón**: la propone el texto del LLM.
-- **Sin autenticación ni multiusuario**: las conversaciones del agente son globales (fuera del
-  alcance del enunciado).
+- **Sin cuentas de usuario**: el deploy tiene una sola credencial básica compartida y las
+  conversaciones del agente son globales.
+- **Plan gratuito de Render**: el servicio se duerme tras 15 min sin tráfico y la primera visita
+  tarda alrededor de 1 min en despertarlo; el Postgres gratuito caduca a los 30 días; el Key Value
+  gratuito no persiste (da igual: solo guarda cache y mensajes de Channels).
 - **Bundle del frontend > 500 kB** (Ant Design completo); no se hizo code-splitting.
 
 ## 8. Harness de IA

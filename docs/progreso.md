@@ -14,7 +14,7 @@ Breve: estado, no historia.
 | 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `39ac72e`, `d014d46` |
 | 6 | Agente backend | hecho · eval 6/6 (1 omitido) | _anótalo tú_ | `c46188e`, `309c24a`, `4f15c87` |
 | 7 | Agente frontend | hecho (+ hora local del agente en backend) | _anótalo tú_ | `3f9cb8b` (backend), `1665ad8` |
-| 8 | Entrega | hecho · eval 6/6 (1 omitido) · falta el video | | _pendiente de commit_ |
+| 8 | Entrega | hecho · eval 6/6 (1 omitido) · falta el video | | `6a6e139`, `793cdf0` |
 
 ## En curso
 
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendientes.
+Crear el Blueprint en Render (README › Deploy en Render) y comprobar la URL pública con el navegador (diálogo de acceso, dashboard, "En vivo", agente). Después, grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendientes.
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -87,6 +87,8 @@ Grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendiente
 - 2026-11-25 · Fase 8: **`tenacity==9.2.1` en `requirements.txt`** · LiteLLM lo necesita para `num_retries`; sin él, el primer 503 transitorio de Gemini terminaba en `Exception: tenacity import failed` (no es `OpenAIError`, así que el chat daba 500). Los reintentos de `LLM_MAX_RETRIES` nunca habían funcionado. Lo destapó el eval.
 - 2026-11-25 · Fase 8: Celery **no se implementa** (opcional); `TRACKED_CITIES` queda en `.env.example` documentada como reservada y sin leer. Bundle > 500 kB y chips de evidencia en días UTC van a Limitaciones, sin cambios.
 - 2026-11-25 · Fase 8: la verificación desde cero se hace sobre un `git clone` limpio en el scratchpad con `docker compose -p wd-fresh` · así no hay `.env` y no se borra el volumen con las lecturas reales (las necesita el eval y la demo).
+- 2026-11-25 · Deploy en **Render** (Blueprint `render.yaml` + `Dockerfile.deploy`): un solo servicio web que compila el front y lo sirve con WhiteNoise, Postgres y Key Value gratis en `virginia` · un único origen evita CORS con credenciales y el sitio estático de Render no admite autenticación básica. Heroku descartado (sin plan gratuito).
+- 2026-11-25 · Autenticación básica como **middleware ASGI** (`config/basic_auth.py`, 8 tests) sobre HTTP y WebSocket; `/api/health/` abierto para el healthcheck; apagada si `BASIC_AUTH_PASSWORD` está vacía. `ALLOWED_HOSTS` añade `RENDER_EXTERNAL_HOSTNAME`; `entrypoint.sh` escucha en `$PORT`; `WS_URL` acepta una ruta relativa (`/ws/weather/` → `wss://host/...`). Verificado con la imagen de deploy en local (PORT=10000, DEBUG=0): sin credenciales 401/403, con credenciales 200/101, health 200, ~230 MB de RAM.
 
 ## Pendientes y deuda conocida
 
