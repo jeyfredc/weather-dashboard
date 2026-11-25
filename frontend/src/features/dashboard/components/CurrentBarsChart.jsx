@@ -1,75 +1,167 @@
-import { Flex, Grid, Typography, theme } from 'antd';
+import { Grid, Typography, theme } from 'antd';
+import { format } from 'echarts/core';
+import { useMemo } from 'react';
 import { formatNumber } from '../../../shared/format.js';
 import { slotColors } from '../../../shared/slotColors.js';
-import { METRICS } from '../metrics.js';
+import { useEChart } from '../../../shared/useEChart.js';
+import { METRICS, formatMetric } from '../metrics.js';
 import { Panel } from '../../../shared/Panel.jsx';
 
+const TITLE_HEIGHT = 22;
+
 /**
- * Lectura actual de A y B en barras horizontales, una métrica por bloque y cada una con su
- * propia escala, porque °C, % y m/s no comparten eje. Una ciudad en error muestra una raya.
- * Son `div` y no Recharts: con dos valores por métrica no hace falta un motor de gráficos.
+ * Valor actual de una ciudad para la métrica, o null si la ciudad está en error.
+ * @param {import('../../../shared/types.js').CityResult} result
+ * @param {string} metricKey
+ */
+function currentValue(result, metricKey) {
+  return result.status === 'ok' ? result.current[metricKey] : null;
+}
+
+/**
+ * Bloque de una métrica: su título, su rejilla, sus ejes con escala propia y su serie de barras.
+ * La escala es fija por métrica (se amplía si un valor la supera) para que el largo de una
+ * barra signifique lo mismo al cambiar de par de ciudades.
+ * @param {(typeof METRICS)[number]} metric
+ * @param {number} index Posición del bloque, de arriba abajo.
+ * @param {{
+ *   results: import('../../../shared/types.js').CityResult[],
+ *   blockHeight: number,
+ *   isDesktop: boolean,
+ *   token: import('antd').GlobalToken,
+ * }} context
+ */
+function metricBlock(metric, index, { results, blockHeight, isDesktop, token }) {
+  const colors = slotColors(token);
+  const values = results.map((result) => currentValue(result, metric.key));
+  const top = index * blockHeight;
+  return {
+    title: {
+      text: `${metric.label} (${metric.unit})`,
+      top,
+      left: 0,
+      textStyle: { fontSize: isDesktop ? 13 : 12, fontWeight: 600, color: token.colorText },
+    },
+    grid: {
+      top: top + TITLE_HEIGHT,
+      height: blockHeight - TITLE_HEIGHT - 10,
+      left: isDesktop ? 96 : 0,
+      right: 48,
+    },
+    xAxis: {
+      gridIndex: index,
+      type: 'value',
+      min: 0,
+      max: Math.max(metric.scaleMax, ...values.filter((value) => value !== null)),
+      show: false,
+    },
+    yAxis: {
+      gridIndex: index,
+      type: 'category',
+      inverse: true,
+      data: results.map((result) => result.city),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        show: isDesktop,
+        width: 88,
+        overflow: 'truncate',
+        fontSize: 13,
+        color: token.colorText,
+      },
+    },
+    series: {
+      type: 'bar',
+      name: metric.label,
+      xAxisIndex: index,
+      yAxisIndex: index,
+      barWidth: isDesktop ? 16 : 14,
+      showBackground: true,
+      backgroundStyle: { color: token.colorFillSecondary, borderRadius: 4 },
+      itemStyle: { borderRadius: 4 },
+      data: results.map((result, position) => ({
+        value: values[position] ?? 0,
+        itemStyle: { color: colors[result.slot] },
+        label: { formatter: values[position] === null ? '—' : formatNumber(values[position]) },
+      })),
+      label: {
+        show: true,
+        position: 'right',
+        fontSize: 13,
+        fontWeight: 600,
+        color: token.colorText,
+      },
+      tooltip: {
+        formatter: ({ dataIndex }) =>
+          `${format.encodeHTML(results[dataIndex].city)}: <b>${
+            values[dataIndex] === null ? 'sin datos' : formatMetric(values[dataIndex], metric)
+          }</b>`,
+      },
+    },
+  };
+}
+
+/**
+ * Opción de ECharts con un bloque por métrica apilado verticalmente.
+ * @param {{
+ *   results: import('../../../shared/types.js').CityResult[],
+ *   blockHeight: number,
+ *   isDesktop: boolean,
+ *   token: import('antd').GlobalToken,
+ * }} context
+ */
+function barsOption(context) {
+  const blocks = METRICS.map((metric, index) => metricBlock(metric, index, context));
+  return {
+    animationDurationUpdate: 600,
+    textStyle: { fontFamily: context.token.fontFamily },
+    tooltip: { trigger: 'item', confine: true },
+    title: blocks.map((block) => block.title),
+    grid: blocks.map((block) => block.grid),
+    xAxis: blocks.map((block) => block.xAxis),
+    yAxis: blocks.map((block) => block.yAxis),
+    series: blocks.map((block) => block.series),
+  };
+}
+
+/**
+ * Texto accesible con todos los valores, porque el canvas de ECharts no lo lee un lector de pantalla.
+ * @param {import('../../../shared/types.js').CityResult[]} results
+ */
+function barsSummary(results) {
+  return METRICS.map((metric) => {
+    const cities = results.map((result) => {
+      const value = currentValue(result, metric.key);
+      return `${result.city} ${value === null ? 'sin datos' : formatMetric(value, metric)}`;
+    });
+    return `${metric.label}: ${cities.join(', ')}`;
+  }).join('. ');
+}
+
+/**
+ * Lectura actual de A y B en barras horizontales de ECharts, una métrica por bloque y cada una
+ * con su propia escala, porque °C, % y m/s no comparten eje. Las barras se animan al cambiar
+ * de ciudad o al llegar una lectura nueva; una ciudad en error muestra una raya.
  * @param {{ results: import('../../../shared/types.js').CityResult[] }} props
  */
 export function CurrentBarsChart({ results }) {
   const { token } = theme.useToken();
   const isDesktop = Grid.useBreakpoint().md;
-  const colors = slotColors(token);
+  const blockHeight = isDesktop ? 92 : 80;
+  const option = useMemo(
+    () => barsOption({ results, blockHeight, isDesktop, token }),
+    [results, blockHeight, isDesktop, token],
+  );
+  const chartRef = useEChart(option);
 
   return (
     <Panel title={isDesktop ? 'Comparación entre ciudades · ahora' : 'Comparación · ahora'}>
-      <Flex vertical gap={isDesktop ? 18 : 14}>
-        {METRICS.map((metric) => {
-          const values = results
-            .filter((result) => result.status === 'ok')
-            .map((result) => result.current[metric.key]);
-          const scaleMax = Math.max(metric.scaleMax, ...values);
-
-          return (
-            <Flex vertical gap={6} key={metric.key}>
-              <Typography.Text strong style={{ fontSize: isDesktop ? 13 : 12 }}>
-                {metric.label} ({metric.unit})
-              </Typography.Text>
-              {results.map((result) => {
-                const value = result.status === 'ok' ? result.current[metric.key] : null;
-                return (
-                  <Flex align="center" gap={isDesktop ? 10 : 8} key={result.slot}>
-                    {isDesktop && (
-                      <Typography.Text ellipsis style={{ width: 88, flex: 'none', fontSize: 13 }}>
-                        {result.city}
-                      </Typography.Text>
-                    )}
-                    <div
-                      role="img"
-                      aria-label={`${result.city}: ${value === null ? 'sin datos' : `${formatNumber(value)} ${metric.unit}`}`}
-                      style={{
-                        flex: 1,
-                        height: isDesktop ? 16 : 14,
-                        borderRadius: 4,
-                        background: token.colorFillSecondary,
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${value === null ? 0 : (Math.max(value, 0) / scaleMax) * 100}%`,
-                          height: '100%',
-                          borderRadius: 4,
-                          background: colors[result.slot],
-                        }}
-                      />
-                    </div>
-                    <Typography.Text
-                      strong
-                      style={{ width: 44, flex: 'none', textAlign: 'right', fontSize: 13 }}
-                    >
-                      {value === null ? '—' : formatNumber(value)}
-                    </Typography.Text>
-                  </Flex>
-                );
-              })}
-            </Flex>
-          );
-        })}
-      </Flex>
+      <div
+        ref={chartRef}
+        role="img"
+        aria-label={barsSummary(results)}
+        style={{ width: '100%', height: blockHeight * METRICS.length }}
+      />
       {isDesktop && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           Cada métrica usa su propia escala (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s).

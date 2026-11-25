@@ -1,38 +1,15 @@
 import { Flex, Grid, Segmented, Typography, theme } from 'antd';
 import dayjs from 'dayjs';
-import { EffectScatterChart, LineChart, ScatterChart } from 'echarts/charts';
-import {
-  DataZoomInsideComponent,
-  DataZoomSliderComponent,
-  GridComponent,
-  MarkAreaComponent,
-  TooltipComponent,
-} from 'echarts/components';
-import { format, init, use as registerEChartsModules } from 'echarts/core';
-import { AxisBreak } from 'echarts/features';
-import { CanvasRenderer } from 'echarts/renderers';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { format } from 'echarts/core';
+import { useMemo, useState } from 'react';
 import { useLiveStore } from '../../../realtime/useLiveStore.js';
 import { sameCity } from '../../../shared/cities.js';
 import { formatDateTime, formatNumber, formatTime } from '../../../shared/format.js';
 import { slotColors } from '../../../shared/slotColors.js';
 import { TONES } from '../../../shared/theme.js';
+import { useEChart } from '../../../shared/useEChart.js';
 import { METRICS, formatMetric } from '../metrics.js';
 import { Panel } from '../../../shared/Panel.jsx';
-
-// Solo los módulos que usa la serie, para no cargar ECharts completo en el bundle.
-registerEChartsModules([
-  LineChart,
-  ScatterChart,
-  EffectScatterChart,
-  GridComponent,
-  TooltipComponent,
-  DataZoomInsideComponent,
-  DataZoomSliderComponent,
-  MarkAreaComponent,
-  AxisBreak,
-  CanvasRenderer,
-]);
 
 const HOUR_MS = 3_600_000;
 const B_DASH = [7, 4];
@@ -266,35 +243,6 @@ function trendOption({ results, metric, start, end, hours, isDesktop, token, isN
       }),
     ),
   };
-}
-
-/**
- * Monta una instancia de ECharts en el `div` devuelto, la ajusta al ancho del contenedor y
- * le aplica `option` cada vez que cambia. Al reemplazar solo las series se conserva el zoom
- * que eligió el usuario cuando llegan datos nuevos.
- * @param {object} option
- * @returns {import('react').RefObject<HTMLDivElement>}
- */
-function useEChart(option) {
-  const containerRef = useRef(null);
-  const chartRef = useRef(null);
-
-  useEffect(() => {
-    const chart = init(containerRef.current);
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(containerRef.current);
-    chartRef.current = chart;
-    return () => {
-      observer.disconnect();
-      chart.dispose();
-    };
-  }, []);
-
-  useEffect(() => {
-    chartRef.current.setOption(option, { replaceMerge: ['series', 'dataZoom'] });
-  }, [option]);
-
-  return containerRef;
 }
 
 /**
