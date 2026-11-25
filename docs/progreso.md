@@ -9,7 +9,7 @@ Breve: estado, no historia.
 |---|---|---|---|---|
 | 1 | Docker y esqueleto | hecho | _anótalo tú_ | `08fa477`, `48fb031`, `1dec0ea` |
 | 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
-| 3 | WebSocket | hecho | _anótalo tú_ | _este commit_ |
+| 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | pendiente | | |
 | 5 | Frontend histórico + tiempo real | pendiente | | |
 | 6 | Agente backend | pendiente | | |
