@@ -74,6 +74,25 @@ class AgentApiTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["code"], "invalid_params")
 
+    def test_rejects_unknown_timezone(self):
+        response = self.client.post(
+            self.messages_url(), {"content": "Hola", "timezone": "Marte/Olympus"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Message.objects.count(), 0)
+
+    def test_browser_timezone_reaches_the_system_prompt(self):
+        with patch(COMPLETE, return_value=text_completion("Son las 08:23.")) as complete:
+            self.client.post(
+                self.messages_url(),
+                {"content": "¿Qué hora es?", "timezone": "America/Bogota"},
+                format="json",
+            )
+
+        system_prompt = complete.call_args.args[0][0]["content"]
+        self.assertIn("America/Bogota", system_prompt)
+
     def test_unknown_conversation_returns_404(self):
         response = self.client.get(self.messages_url(pk=9999))
 

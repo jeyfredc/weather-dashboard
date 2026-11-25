@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from rest_framework import serializers
 
@@ -25,6 +26,14 @@ class MessageInputSerializer(serializers.Serializer):
     """Pregunta del usuario."""
 
     content = serializers.CharField(max_length=1000, trim_whitespace=True)
+    timezone = serializers.CharField(max_length=64, required=False, default="UTC")
+
+    def validate_timezone(self, value: str) -> ZoneInfo:
+        """Zona horaria IANA del navegador (p. ej. America/Bogota); se rechaza si no existe."""
+        try:
+            return ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise serializers.ValidationError("Zona horaria desconocida.") from exc
 
 
 class RunSerializer(serializers.ModelSerializer):

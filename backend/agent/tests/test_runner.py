@@ -1,9 +1,12 @@
+from datetime import UTC, datetime
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.db.models import Avg
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from agent.models import AgentRun, Conversation, Message, ToolCall
+from agent.prompts import build_system_prompt
 from agent.runner import MAX_ITERATIONS, run_agent
 from agent.tests.factories import COMPLETE, text_completion, tool_completion
 from weather.models import WeatherData
@@ -139,3 +142,14 @@ class RunAgentTests(TestCase):
         self.conversation.refresh_from_db()
         self.assertEqual(self.conversation.title, "¿Cuál fue el máximo?")
         self.assertEqual(Message.objects.count(), 4)
+
+
+class SystemPromptTests(SimpleTestCase):
+    def test_prompt_includes_current_time_in_utc_and_user_zone(self):
+        now = datetime(2026, 11, 25, 13, 23, tzinfo=UTC)
+
+        prompt = build_system_prompt(now, ZoneInfo("America/Bogota"))
+
+        self.assertIn("2026-11-25T13:23Z", prompt)
+        self.assertIn("08:23 del 2026-11-25", prompt)
+        self.assertIn("America/Bogota, UTC-05:00", prompt)

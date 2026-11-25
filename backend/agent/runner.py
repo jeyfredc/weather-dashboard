@@ -1,5 +1,6 @@
 import json
 import logging
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.utils import timezone
@@ -13,8 +14,10 @@ from weather.selectors import cities_with_readings
 
 logger = logging.getLogger("agent")
 
-MAX_ITERATIONS = 4
+# "El clima" de una ciudad son 1 consulta + 3 estadísticas (una por métrica) + la respuesta.
+MAX_ITERATIONS = 6
 HISTORY_LIMIT = 10
+DEFAULT_ZONE = ZoneInfo("UTC")
 MAX_SUGGESTIONS = 4
 TITLE_LENGTH = 60
 MAX_ITERATIONS_ANSWER = (
@@ -24,8 +27,11 @@ MAX_ITERATIONS_ANSWER = (
 EMPTY_ANSWER = "No pude redactar una respuesta. Intenta reformular la pregunta."
 
 
-def run_agent(conversation: Conversation, user_text: str) -> AgentRun:
-    """Guarda la pregunta, ejecuta el bucle LLM ↔ tools y deja el run con su estado final."""
+def run_agent(
+    conversation: Conversation, user_text: str, user_zone: ZoneInfo = DEFAULT_ZONE
+) -> AgentRun:
+    """Guarda la pregunta, ejecuta el bucle LLM ↔ tools y deja el run con su estado final.
+    `user_zone` es la zona horaria del navegador, para entender "hoy" o "a las 7" en hora local."""
     Message.objects.create(conversation=conversation, role=Message.Role.USER, content=user_text)
     if not conversation.title:
         conversation.title = user_text[:TITLE_LENGTH]
@@ -35,7 +41,7 @@ def run_agent(conversation: Conversation, user_text: str) -> AgentRun:
         conversation=conversation, model=settings.LLM_MODEL, status=AgentRun.Status.FAILED
     )
     messages = [
-        {"role": "system", "content": build_system_prompt(timezone.now())},
+        {"role": "system", "content": build_system_prompt(timezone.now(), user_zone)},
         *conversation_history(conversation),
     ]
     outputs = []

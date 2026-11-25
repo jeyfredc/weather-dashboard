@@ -44,7 +44,9 @@ class ConversationMessagesView(APIView):
         conversation = get_object_or_404(Conversation, pk=pk)
         params = MessageInputSerializer(data=request.data)
         params.is_valid(raise_exception=True)
-        run = run_agent(conversation, params.validated_data["content"])
+        run = run_agent(
+            conversation, params.validated_data["content"], params.validated_data["timezone"]
+        )
         if run.error_code in LLM_ERROR_STATUS:
             return Response(
                 {
