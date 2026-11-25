@@ -44,7 +44,6 @@ Si algo del enunciado es ambiguo, elige la opción más simple, déjala anotada 
 │       ├── shared/          # cliente HTTP, formato, store de ciudades comparadas
 │       ├── realtime/        # WebSocket
 │       └── features/        # dashboard/, history/, agent/
-├── docs/guion-video.md
 ├── docker-compose.yml
 ├── .env.example
 └── README.md
@@ -239,7 +238,7 @@ Un cambio está terminado cuando:
 - Las funciones/componentes exportados tienen su JSDoc o docstring en español.
 - El README refleja cualquier variable, comando o decisión nueva.
 - No hay secretos en el diff, en logs ni en el bundle del frontend.
-- `docs/progreso.md` está actualizado (flujo de trabajo por fases y manejo del contexto en `docs/DESARROLLO.md`).
+- `docs/progreso.md` está actualizado.
 
 Al empezar una sesión, lee `docs/progreso.md` antes de proponer nada. Los requisitos funcionales
 están en `docs/historias-usuario.md` (HU-01…HU-21) y `docs/user-flow.md`; los textos, estados y
@@ -268,10 +267,9 @@ Checklist de entrega. Cada punto se verifica a mano antes de dar el proyecto por
 5. Diseño del agente: tools, validación, evidencia, abstención, persistencia de runs, resultado del eval set.
 6. Decisiones y alternativas descartadas.
 7. Limitaciones conocidas (cuota gratuita de OpenWeather, histórico que solo crece con consultas reales, agente sin streaming…).
-8. Tiempo invertido, aproximado por bloque.
-9. Harness de IA: qué herramientas se usaron (Claude Code, estas skills y rules), para qué y qué se revisó a mano.
+8. Harness de IA: qué herramientas se usaron (Claude Code, estas skills y rules), para qué y qué se revisó a mano.
 
-**Video** (HU-20): guion de 10–15 min en `docs/guion-video.md`, sin mostrar secretos en pantalla:
+**Video** (HU-20): guion de 10–15 min, sin mostrar secretos en pantalla:
 arranque con `docker compose up` → Bogotá vs Medellín (primera consulta de ambas) → cambiar a Cali →
 Cartagena en fallback → dato nuevo por WebSocket → histórico y CSV → agente: pregunta con evidencia,
 caso sin datos (Cali en un rango pasado) y tools usadas → recorrido del código y los tests.

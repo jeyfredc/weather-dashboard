@@ -1,5 +1,5 @@
 {
-  "fecha": "2026-11-25T12:57:44+00:00",
+  "fecha": "2026-11-25T13:35:18+00:00",
   "modelo": "gemini/gemini-3.5-flash-lite",
   "score": "6/6 = 100,0 % (1 omitidos)",
   "casos": [
@@ -31,7 +31,7 @@
     {
       "id": "fechas_invertidas",
       "resultado": "ok",
-      "motivo": "corrigió las fechas por su cuenta"
+      "motivo": "failed"
     },
     {
       "id": "pronostico",

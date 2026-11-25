@@ -1,20 +1,20 @@
 # Progreso
 
-Memoria entre sesiones de Claude Code. Se actualiza al cerrar cada fase (ver `docs/DESARROLLO.md`).
+Memoria entre sesiones de Claude Code. Se actualiza al cerrar cada fase.
 Breve: estado, no historia.
 
 ## Estado de fases
 
 | # | Fase | Estado | Tiempo | Commit |
 |---|---|---|---|---|
-| 1 | Docker y esqueleto | hecho | _anótalo tú_ | `08fa477`, `48fb031`, `1dec0ea` |
-| 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
-| 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
-| 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
-| 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
-| 6 | Agente backend | hecho · eval 6/6 (1 omitido) | _anótalo tú_ | `6c3662e`, `5cd600f`, `638eed6` |
-| 7 | Agente frontend | hecho (+ hora local del agente en backend) | _anótalo tú_ | `23f528c` (backend), `3b6dc66` |
-| 8 | Entrega | pendiente | | |
+| 1 | Docker y esqueleto | hecho | _anótalo tú_ | `0d074cb`, `82ebe8c`, `e82206f` |
+| 2 | Backend del clima | hecho | _anótalo tú_ | `9aaf37c`, `d4e70de` |
+| 3 | WebSocket | hecho | _anótalo tú_ | `3021bbe` |
+| 4 | Frontend dashboard | hecho | _anótalo tú_ | `55c50a8`, `e6c59d7` (ajuste al prototipo) |
+| 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `39ac72e`, `d014d46` |
+| 6 | Agente backend | hecho · eval 6/6 (1 omitido) | _anótalo tú_ | `c46188e`, `309c24a`, `4f15c87` |
+| 7 | Agente frontend | hecho (+ hora local del agente en backend) | _anótalo tú_ | `3f9cb8b` (backend), `1665ad8` |
+| 8 | Entrega | hecho · eval 6/6 (1 omitido) · falta el video | | _pendiente de commit_ |
 
 ## En curso
 
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 8: README completo según `CLAUDE.md §10` (incluye `timezone` del agente), `docs/guion-video.md`, repetir el eval set (cambió el prompt) y verificación desde cero (`down -v` + `up --build`, sin `.env`). Opcional: mañana, con lecturas de un día anterior, repetir `run_agent_eval --pausa 20` para evaluar `max_viento_medellin` (hoy sale omitido).
+Grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendientes.
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -84,18 +84,18 @@ Fase 8: README completo según `CLAUDE.md §10` (incluye `timezone` del agente),
 - 2026-11-25 · `POST …/messages/` acepta `timezone` opcional (IANA, p. ej. `America/Bogota`; por defecto `UTC`; validado con `zoneinfo`, 400 si no existe). El front manda la del navegador (`Intl…resolvedOptions().timeZone`) y el prompt lleva la hora UTC y la local · el usuario dice "hoy" o "a las 7" en su hora y el agente responde en hora local; las tools siguen en UTC. Va al README (diseño del agente) y al contrato de `agente.md`.
 - 2026-11-25 · Componentes extra respecto a la skill: `AskAgentButton` (botón de cabecera en desktop, `FloatButton` en móvil, en `AppLayout`), `StatusPill`, `PendingReply`, `LlmErrorReply`, `EmptyConversation` y `runStatus.js` (texto y tono de cada estado). Tono `violet` en `TONES` para "Necesita aclaración".
 
+- 2026-11-25 · Fase 8: **`tenacity==9.2.1` en `requirements.txt`** · LiteLLM lo necesita para `num_retries`; sin él, el primer 503 transitorio de Gemini terminaba en `Exception: tenacity import failed` (no es `OpenAIError`, así que el chat daba 500). Los reintentos de `LLM_MAX_RETRIES` nunca habían funcionado. Lo destapó el eval.
+- 2026-11-25 · Fase 8: Celery **no se implementa** (opcional); `TRACKED_CITIES` queda en `.env.example` documentada como reservada y sin leer. Bundle > 500 kB y chips de evidencia en días UTC van a Limitaciones, sin cambios.
+- 2026-11-25 · Fase 8: la verificación desde cero se hace sobre un `git clone` limpio en el scratchpad con `docker compose -p wd-fresh` · así no hay `.env` y no se borra el volumen con las lecturas reales (las necesita el eval y la demo).
+
 ## Pendientes y deuda conocida
 
-- Tras un error del LLM, "Reintentar" crea otro mensaje de usuario con la misma pregunta (decisión de la fase 6); queda duplicada en el historial.
-- **Eval sin repetir** tras cambiar el prompt (hora + zona) y `MAX_ITERATIONS` a 6: el 6/6 del README es anterior. Repetir `run_agent_eval --pausa 20` en la fase 8 y actualizar el resultado.
-- Los chips de evidencia muestran días UTC y el agente responde en hora local: de noche en Colombia (desde las 19:00) el chip puede decir el día siguiente. Pasar los chips a hora local si molesta en la demo; si no, va a Limitaciones.
+- Grabar el video (antes: que Cali no tenga filas y que Cartagena tenga una).
+- Opcional: mañana, con lecturas de un día completo anterior, repetir `run_agent_eval --pausa 20` para evaluar `max_viento_medellin` (hoy sale omitido porque las primeras lecturas ya son del 25/11 UTC) y actualizar el README.
+- Tras un error del LLM, "Reintentar" crea otro mensaje de usuario con la misma pregunta (en README › Decisiones).
 - `agente.md` (skill backend) no recoge el campo `timezone` del POST ni `MAX_ITERATIONS = 6`; actualízala tú.
 - La skill `frontend-react` no lista los componentes extra del agente (ver Decisiones); actualízala si quieres que coincida.
-
-- Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
-- `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
-- README › Decisiones y tabla de cache (claves `weather:current:{city}` 600 s y `weather:history:{city}:{hours}` 60 s) se escriben en la fase 8; las decisiones están arriba.
-- README: ya documenta el LLM (sección "LLM del agente": modelo usado, cómo obtener la clave, cómo cambiar de proveedor, errores, reintentos, eval y límites de la capa gratuita). En la fase 8 falta integrarlo con el resto: diseño del agente (tools, validación, evidencia, abstención, persistencia de runs), Decisiones, Limitaciones y tabla de cache.
+- `CLAUDE.md §4` y `docs/prototipo-estados.md › Datos de la demo` siguen mencionando el perfil `celery`, que no existe.
 
 ## Cómo verificar lo hecho
 
@@ -168,3 +168,12 @@ docker compose exec frontend npm run lint
 curl -s -X POST localhost:8000/api/agent/conversations/1/messages/ -H "Content-Type: application/json" -d "{\"content\":\"Hola\",\"timezone\":\"Marte/Olympus\"}"   # 400 (usa el id de una conversación existente)
 ```
 Abrir <http://localhost:5173> → "Preguntar al agente" (o el botón flotante en móvil). Preguntas de la demo: "¿Cuál fue la temperatura promedio en Bogota en los últimos 7 días?", "Temperatura promedio en Cali entre el 1 y el 5 de octubre de 2026" (abstención), "¿Cuál fue el promedio?" en una conversación nueva (aclaración), "¿qué hora es?" (responde en hora local). Sin `LLM_API_KEY`: el chat muestra el aviso de agente no configurado y el dashboard sigue normal.
+
+**Fase 8** · verificada el 2026-11-25. Eval repetido con el prompt nuevo y `tenacity` instalado: **6/6 = 100 % (1 omitido: `max_viento_medellin`)**, en `backend/agent/evals/resultados.json` y en el README. Desde cero, con un clon limpio sin `.env` (`docker compose -p wd-fresh up --build -d --wait`): los 4 servicios healthy, migraciones aplicadas, `/api/health/` ok, `dashboard-data` de Cali y Medellín con `weather_unavailable` y `reference` por ciudad (el mismo código en el log), agente 503 `llm_no_configurado` con `run_reference`, frontend 200 y 59 tests en verde dentro del clon. En el stack normal: 59 tests, ruff y eslint limpios; ninguna clave en el diff.
+```bash
+git clone . /tmp/wd-fresh && cd /tmp/wd-fresh          # sin .env
+docker compose stop                                     # en el repo, para liberar puertos
+docker compose -p wd-fresh up --build -d --wait
+curl "localhost:8000/api/dashboard-data/?cities=Cali,Medellin"
+docker compose -p wd-fresh down -v
+```
