@@ -1,5 +1,5 @@
 import { Col, Flex, Row, Skeleton, Typography } from 'antd';
-import { Panel } from './Panel.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
 
 /**
  * Bloque gris de carga con la forma del contenido que va a llegar.

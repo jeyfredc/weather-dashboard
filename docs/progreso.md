@@ -11,7 +11,7 @@ Breve: estado, no historia.
 | 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
-| 5 | Frontend histórico + tiempo real | pendiente | | |
+| 5 | Frontend histórico + tiempo real | hecho (sin commit) | _anótalo tú_ | |
 | 6 | Agente backend | pendiente | | |
 | 7 | Agente frontend | pendiente | | |
 | 8 | Entrega | pendiente | | |
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 5: tabla del histórico (`HistoryToolbar`, `HistoryTable`, `ExportCsvButton`), `useWeatherSocket` + `useLiveStore` + `ConnectionStatus`, Tag "Nuevo" en `CityCard` y punto resaltado en `TrendChart`. Al store hay que sumarle `cityFilter`, `dateRange`, `page` y `pageSize`, y reiniciarlos dentro de `setCity`/`swapCities`.
+Commits de la fase 5 (backend: `CORS_EXPOSE_HEADERS` + test; frontend: histórico y tiempo real). Después, fase 6: parte B de `agente.md` (modelos, tools, runner LiteLLM, endpoints, tests con LLM mockeado y eval set).
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -48,6 +48,15 @@ Fase 5: tabla del histórico (`HistoryToolbar`, `HistoryTable`, `ExportCsvButton
 - 2026-11-25 · Tema en `shared/theme.js` (Inter + Space Grotesk por Google Fonts en `index.html`, paleta del prototipo, botones primarios oscuros); `Panel` es el bloque blanco común de tarjetas y gráficos.
 - 2026-11-25 · Los avisos de respaldo y de primera consulta van sobre las tarjetas, uno por ciudad afectada, con el nombre de la ciudad · así los muestra el prototipo; siguen siendo por ciudad.
 - 2026-11-25 · `CurrentBarsChart` con barras `div` y escala fija por métrica (35 °C, 100 %, 6 m/s, ampliable) en lugar de Recharts · son dos valores por métrica y así se ve en el prototipo.
+
+- 2026-11-25 · Export sin rango elegido = últimos 31 días (UTC) · el backend exige rango y 31 días es su máximo; el botón lo dice en un tooltip. Va al README › Decisiones.
+- 2026-11-25 · Los días del filtro y del export se mandan tal cual y el backend los lee como días UTC · tabla y CSV coinciden entre sí; de noche en Colombia una lectura puede caer en el día UTC siguiente. Va a Limitaciones.
+- 2026-11-25 · `CORS_EXPOSE_HEADERS = ["Content-Disposition"]` · sin eso el front no puede leer el nombre del CSV (test en `test_history.py`).
+- 2026-11-25 · `Panel` y `SlotDot` pasan a `shared/` y `TechFooter` a `app/` · ahora también los usa el histórico y una feature no importa componentes de otra. `AppLayout` compone dashboard + histórico + pie y monta `useWeatherSocket`.
+- 2026-11-25 · `useLiveStore` guarda `newReadings: [{ id, city, timestamp }]` en lugar de `newDataCities` + `newReadingIds` · al expirar una lectura (10 s) se quita por id sin borrar otra más reciente de la misma ciudad. `useNewReading(city)` es el selector de las tarjetas.
+- 2026-11-25 · El aviso "N lecturas nuevas" va sobre la tabla y dura hasta cerrarlo o pulsar "Ver"; la etiqueta Nuevo dura 10 s.
+- 2026-11-25 · `ExportCsvButton` se monta con `key` por par + filtros · al cambiarlos desaparece el "Descargado" anterior sin `useEffect`. Las filas del CSV se cuentan en el cliente sobre el blob.
+- 2026-11-25 · Reintento del WS: `min(30 s, 1 s·2^n) + azar`; en un reintento no se pisa el estado `reconnecting` (la pastilla conserva el intento).
 
 ## Pendientes y deuda conocida
 
@@ -98,3 +107,13 @@ docker compose up -d --build -V frontend     # -V renueva el volumen de node_mod
 docker compose exec frontend npm run lint
 ```
 Abrir <http://localhost:5173>: cambiar una ciudad (skeleton y luego tarjetas), intercambiar (el color sigue a la posición), escribir una ciudad libre (p. ej. "Pereira") y una inexistente para ver el error por ciudad. Probar a 375 px con las DevTools.
+
+**Fase 5** · verificada el 2026-11-25 con Edge headless por DevTools contra el stack real (script en el scratchpad, no versionado): "En vivo" al cargar; `weather.created` → "Nuevo · 07:03" en tarjeta y fila, anillo en el último punto y aviso "1 lectura nueva"; la etiqueta desaparece a los 10 s; con `pageSize` forzado a 3 y 2 s de latencia, la página 2 se pinta atenuada (opacidad 0,5) con las filas previas; en página 2 el aviso trae "Ver" y vuelve a la 1; filtro Medellin → "Exportar CSV · Medellin" y descarga `weather_medellin_2026-10-26_2026-11-25.csv · 4 filas`; intercambiar devuelve el filtro a "Ambas"; backend parado → "Reconectando en N s · intento k" → "En vivo" al volver; tras 5 fallos "Sin tiempo real" sin reintentar hasta pulsar Reconectar. A 375 px: lista de tarjetas, paginación simple, sin scroll horizontal. 30 tests, ruff, eslint y build limpios.
+```bash
+docker compose up -d --build backend
+docker compose exec backend python manage.py test weather.tests.test_history
+# Emite un weather.created con la última fila guardada, sin insertar nada (para ver "Nuevo" y el aviso):
+docker compose exec backend python manage.py shell -c "from weather.models import WeatherData; from weather.realtime import broadcast_weather_created; broadcast_weather_created(WeatherData.objects.latest('timestamp'))"
+docker compose stop backend    # pastilla ámbar con cuenta atrás; `docker compose start backend` vuelve a "En vivo"
+```
+

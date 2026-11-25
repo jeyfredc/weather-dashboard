@@ -31,11 +31,11 @@ function buildUrl(path, params = {}) {
 }
 
 /**
- * GET a la API que devuelve el JSON o lanza `ApiError` con el mensaje del backend.
+ * GET a la API que devuelve la respuesta si es OK o lanza `ApiError` con el mensaje del backend.
  * @param {string} path
  * @param {Record<string, unknown>} [params]
  */
-export async function apiGet(path, params) {
+async function request(path, params) {
   let response;
   try {
     response = await fetch(buildUrl(path, params));
@@ -43,13 +43,48 @@ export async function apiGet(path, params) {
     // fetch solo falla así sin respuesta (backend caído, red); el TypeError del navegador no es legible.
     throw new ApiError(0, 'network_error', 'No pudimos conectar con el servidor.');
   }
-  const body = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
     throw new ApiError(
       response.status,
       body.code ?? 'http_error',
       body.detail ?? 'El servidor no pudo completar la petición.',
     );
   }
-  return body;
+  return response;
+}
+
+/**
+ * GET a la API que devuelve el JSON o lanza `ApiError`.
+ * @param {string} path
+ * @param {Record<string, unknown>} [params]
+ */
+export async function apiGet(path, params) {
+  const response = await request(path, params);
+  return response.json();
+}
+
+/**
+ * Nombre del archivo de una cabecera `Content-Disposition: attachment; filename="..."`.
+ * @param {string | null} header
+ */
+function attachmentFilename(header) {
+  return header?.match(/filename="?([^";]+)"?/)?.[1] ?? 'descarga';
+}
+
+/**
+ * Descarga un archivo de la API y lo guarda con el nombre que manda el backend.
+ * @param {string} path
+ * @param {Record<string, unknown>} [params]
+ * @returns {Promise<{ blob: Blob, filename: string }>}
+ */
+export async function apiDownload(path, params) {
+  const response = await request(path, params);
+  const blob = await response.blob();
+  const filename = attachmentFilename(response.headers.get('Content-Disposition'));
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  link.click();
+  URL.revokeObjectURL(url);
+  return { blob, filename };
 }

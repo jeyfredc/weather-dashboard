@@ -6,8 +6,7 @@ import { CityPicker } from './components/CityPicker.jsx';
 import { ComparisonChart } from './components/ComparisonChart.jsx';
 import { DashboardSkeleton } from './components/DashboardSkeleton.jsx';
 import { MobileComparison } from './components/MobileComparison.jsx';
-import { Panel } from './components/Panel.jsx';
-import { TechFooter } from './components/TechFooter.jsx';
+import { Panel } from '../../shared/Panel.jsx';
 import { useDashboardData } from './queries.js';
 
 /**
@@ -87,7 +86,6 @@ export function DashboardPage() {
     <Flex vertical gap={isDesktop ? 20 : 16}>
       <CityPicker />
       {content}
-      <TechFooter />
     </Flex>
   );
 }

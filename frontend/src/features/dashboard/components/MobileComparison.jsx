@@ -1,13 +1,29 @@
 import { Flex, Typography, theme } from 'antd';
+import { NewTag } from '../../../realtime/NewTag.jsx';
+import { useNewReading } from '../../../realtime/useLiveStore.js';
 import { formatNumber } from '../../../shared/format.js';
 import { HEADING_FONT, TONES } from '../../../shared/theme.js';
 import { METRICS } from '../metrics.js';
 import { CityErrorResult } from './CityErrorResult.jsx';
-import { Panel } from './Panel.jsx';
-import { SlotDot } from './SlotDot.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
+import { SlotDot } from '../../../shared/SlotDot.jsx';
 import { SourceTag } from './SourceTag.jsx';
 
 const ROW_COLUMNS = '92px minmax(0, 1fr) minmax(0, 1fr)';
+
+/**
+ * Celda de origen de una ciudad en móvil: su pastilla y, si acaba de llegar, "Nuevo".
+ * @param {{ result: import('../../../shared/types.js').CityResult }} props
+ */
+function SourceCell({ result }) {
+  const newReading = useNewReading(result.city);
+  return (
+    <Flex vertical align="start" gap={4}>
+      <SourceTag source={result.source} observedAt={result.observed_at} compact />
+      {newReading && <NewTag timestamp={newReading.timestamp} />}
+    </Flex>
+  );
+}
 
 /**
  * Vista móvil de la comparación: una fila por métrica con las ciudades A y B en columnas,
@@ -82,9 +98,7 @@ export function MobileComparison({ results, onRetry, retrying }) {
           </Typography.Text>
           {results.map((result) =>
             result.status === 'ok' ? (
-              <span key={result.slot}>
-                <SourceTag source={result.source} observedAt={result.observed_at} compact />
-              </span>
+              <SourceCell key={result.slot} result={result} />
             ) : (
               <span key={result.slot} style={{ fontSize: 11, color: TONES.danger.text }}>
                 Sin datos

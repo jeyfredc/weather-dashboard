@@ -31,3 +31,15 @@ export function isValidCityName(value) {
 export function sameCity(first, second) {
   return normalizeCity(first) === normalizeCity(second);
 }
+
+/**
+ * Posición (A o B) de una ciudad dentro del par comparado, o null si no está.
+ * @param {string} city
+ * @param {[string, string]} cities
+ * @returns {import('./types.js').Slot | null}
+ */
+export function slotOfCity(city, cities) {
+  if (sameCity(city, cities[0])) return 'A';
+  if (sameCity(city, cities[1])) return 'B';
+  return null;
+}

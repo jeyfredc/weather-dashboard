@@ -1,9 +1,9 @@
 import { theme } from 'antd';
-import { slotColors } from '../../../shared/slotColors.js';
+import { slotColors } from './slotColors.js';
 
 /**
  * Punto con el color de la posición A o B; acompaña al nombre de la ciudad en todo el dashboard.
- * @param {{ slot: import('../../../shared/types.js').Slot, size?: number }} props
+ * @param {{ slot: import('./types.js').Slot, size?: number }} props
  */
 export function SlotDot({ slot, size = 10 }) {
   const { token } = theme.useToken();

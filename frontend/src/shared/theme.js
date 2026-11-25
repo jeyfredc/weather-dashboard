@@ -9,6 +9,7 @@ export const TONES = {
   neutral: { bg: '#EEF0F4', border: '#E3E6EB', text: '#2B303B' },
   info: { bg: '#EAF0FD', border: '#BCD0F7', text: '#163A8A' },
   warning: { bg: '#FFF4DB', border: '#F2C46D', text: '#6E3C00' },
+  success: { bg: '#E7F6EC', border: '#A6DDB7', text: '#1E6B3A' },
   danger: { bg: '#FDECEA', border: '#F5B5AE', text: '#B42318' },
 };
 

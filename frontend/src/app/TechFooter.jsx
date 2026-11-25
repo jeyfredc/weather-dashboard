@@ -8,7 +8,7 @@ const FACTS = [
   'Refresco automático cada 10 min (Celery, opcional)',
 ];
 
-/** Pie técnico del dashboard: de dónde salen los datos y cómo se refrescan. */
+/** Pie técnico bajo el histórico: de dónde salen los datos y cómo se refrescan. */
 export function TechFooter() {
   return (
     <Flex component="footer" wrap gap="8px 20px" style={{ paddingBottom: 8 }}>

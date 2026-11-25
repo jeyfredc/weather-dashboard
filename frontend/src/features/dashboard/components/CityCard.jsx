@@ -1,16 +1,19 @@
 import { Flex, Typography } from 'antd';
+import { NewTag } from '../../../realtime/NewTag.jsx';
+import { useNewReading } from '../../../realtime/useLiveStore.js';
 import { formatNumber, formatTime } from '../../../shared/format.js';
 import { SLOT_TINTS } from '../../../shared/slotColors.js';
 import { HEADING_FONT, TONES } from '../../../shared/theme.js';
 import { METRICS } from '../metrics.js';
 import { CityErrorResult } from './CityErrorResult.jsx';
-import { Panel } from './Panel.jsx';
-import { SlotDot } from './SlotDot.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
+import { SlotDot } from '../../../shared/SlotDot.jsx';
 import { SourceTag } from './SourceTag.jsx';
 
 /**
  * Tarjeta de una ciudad: nombre con el punto de su posición, hora de lectura, origen y
- * un recuadro por métrica. Decide por `status`, `source` y `slot`, nunca por el nombre.
+ * un recuadro por métrica; si acaba de llegar una lectura por WebSocket lleva "Nuevo".
+ * Decide por `status`, `source` y `slot`, nunca por el nombre.
  * @param {{
  *   result: import('../../../shared/types.js').CityResult,
  *   onRetry: () => void,
@@ -18,6 +21,7 @@ import { SourceTag } from './SourceTag.jsx';
  * }} props
  */
 export function CityCard({ result, onRetry, retrying }) {
+  const newReading = useNewReading(result.city);
   const isFallback = result.source === 'db_fallback';
   const tileBackground = isFallback ? TONES.warning.bg : SLOT_TINTS[result.slot];
 
@@ -33,6 +37,7 @@ export function CityCard({ result, onRetry, retrying }) {
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
               lectura {formatTime(result.observed_at)}
             </Typography.Text>
+            {newReading && <NewTag timestamp={newReading.timestamp} />}
             <span style={{ marginLeft: 'auto' }}>
               <SourceTag source={result.source} observedAt={result.observed_at} />
             </span>

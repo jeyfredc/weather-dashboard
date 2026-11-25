@@ -36,5 +36,17 @@
  * @typedef {object} DashboardData
  * @property {CityResult[]} cities
  * @property {string} generated_at
+ *
+ * @typedef {object} WeatherRow Fila del histórico y dato del evento `weather.created`.
+ * @property {number} id
+ * @property {string} city
+ * @property {number} temperature
+ * @property {number} humidity
+ * @property {number} wind_speed
+ * @property {string} timestamp
+ *
+ * @typedef {object} HistoryPage
+ * @property {number} count Total de filas con esos filtros.
+ * @property {WeatherRow[]} results
  */
 export {};

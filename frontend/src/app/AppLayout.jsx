@@ -1,13 +1,21 @@
 import { Flex, Grid, Layout, Typography, theme } from 'antd';
 import { DashboardPage } from '../features/dashboard/DashboardPage.jsx';
+import { HistoryPanel } from '../features/history/HistoryPanel.jsx';
+import { ConnectionStatus } from '../realtime/ConnectionStatus.jsx';
+import { useWeatherSocket } from '../realtime/useWeatherSocket.js';
 import { HEADING_FONT } from '../shared/theme.js';
+import { TechFooter } from './TechFooter.jsx';
 
 const CONTENT_WIDTH = 1280;
 
-/** Estructura de la página: cabecera blanca con el nombre de la app y el dashboard centrado. */
+/**
+ * Estructura de la página: cabecera con el nombre de la app y el estado del tiempo real,
+ * dashboard, histórico y pie técnico. Mantiene abierta la conexión WebSocket.
+ */
 export function AppLayout() {
   const isDesktop = Grid.useBreakpoint().md;
   const { token } = theme.useToken();
+  const { reconnect } = useWeatherSocket();
   const gutter = isDesktop ? 24 : 16;
 
   return (
@@ -51,12 +59,17 @@ export function AppLayout() {
           >
             Clima Comparado
           </Typography.Title>
+          <ConnectionStatus onReconnect={reconnect} />
         </Flex>
       </Layout.Header>
       <Layout.Content
         style={{ width: '100%', maxWidth: CONTENT_WIDTH, margin: '0 auto', padding: gutter }}
       >
-        <DashboardPage />
+        <Flex vertical gap={isDesktop ? 20 : 16}>
+          <DashboardPage />
+          <HistoryPanel />
+          <TechFooter />
+        </Flex>
       </Layout.Content>
     </Layout>
   );

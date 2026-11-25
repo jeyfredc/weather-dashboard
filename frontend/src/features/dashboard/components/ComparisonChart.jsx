@@ -1,6 +1,6 @@
 import { Col, Empty, Row } from 'antd';
 import { CurrentBarsChart } from './CurrentBarsChart.jsx';
-import { Panel } from './Panel.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
 import { TrendChart } from './TrendChart.jsx';
 
 /**

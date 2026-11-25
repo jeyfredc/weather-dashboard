@@ -1,5 +1,5 @@
 import { Flex, Grid, Typography, theme } from 'antd';
-import { HEADING_FONT } from '../../../shared/theme.js';
+import { HEADING_FONT } from './theme.js';
 
 /**
  * Bloque blanco con borde y radio del prototipo; con `title` lleva un encabezado y, a su

@@ -10,11 +10,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useLiveStore } from '../../../realtime/useLiveStore.js';
+import { sameCity } from '../../../shared/cities.js';
 import { formatDateTime } from '../../../shared/format.js';
 import { slotColors } from '../../../shared/slotColors.js';
 import { TONES } from '../../../shared/theme.js';
 import { METRICS, formatMetric } from '../metrics.js';
-import { Panel } from './Panel.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
 
 const HOUR_MS = 3_600_000;
 const B_DASH = '7 4';
@@ -82,6 +84,26 @@ function chartNotes(results) {
 }
 
 /**
+ * Punto final de una serie; con anillo cuando la lectura acaba de llegar por WebSocket.
+ * @param {{ cx: number, cy: number, color: string, highlighted: boolean }} props
+ */
+function LastPoint({ cx, cy, color, highlighted }) {
+  return (
+    <g>
+      {highlighted && <circle cx={cx} cy={cy} r={10} fill={color} fillOpacity={0.2} />}
+      <circle
+        cx={cx}
+        cy={cy}
+        r={highlighted ? 6 : 5}
+        fill={color}
+        stroke="#fff"
+        strokeWidth={highlighted ? 2 : 0}
+      />
+    </g>
+  );
+}
+
+/**
  * Serie de las últimas horas de A y B para la métrica elegida.
  * B va en línea discontinua para distinguirla también sin color; el punto final es la
  * última lectura, y una ciudad en respaldo muestra sombreado el tramo sin datos nuevos.
@@ -105,6 +127,8 @@ export function TrendChart({ results, generatedAt, hours }) {
     results.map((result) => [result.slot, rows.findLastIndex((row) => result.slot in row)]),
   );
   const notes = chartNotes(results);
+  const newReadings = useLiveStore((s) => s.newReadings);
+  const isNew = (result) => newReadings.some((reading) => sameCity(reading.city, result.city));
 
   const metricSelector = (
     <Segmented
@@ -195,7 +219,13 @@ export function TrendChart({ results, generatedAt, hours }) {
               strokeDasharray={result.slot === 'B' ? B_DASH : undefined}
               dot={({ key, cx, cy, index }) =>
                 index === lastRowIndex[result.slot] ? (
-                  <circle key={key} cx={cx} cy={cy} r={5} fill={colors[result.slot]} />
+                  <LastPoint
+                    key={key}
+                    cx={cx}
+                    cy={cy}
+                    color={colors[result.slot]}
+                    highlighted={isNew(result)}
+                  />
                 ) : (
                   <g key={key} />
                 )
@@ -223,8 +253,8 @@ export function TrendChart({ results, generatedAt, hours }) {
       {!isDesktop && legend}
       {isDesktop && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          El punto final es la última lectura. La ciudad B va en línea discontinua para distinguirla
-          sin depender del color.
+          El punto final es la última lectura; con anillo, si acaba de llegar. La ciudad B va en
+          línea discontinua para distinguirla sin depender del color.
         </Typography.Text>
       )}
     </Panel>

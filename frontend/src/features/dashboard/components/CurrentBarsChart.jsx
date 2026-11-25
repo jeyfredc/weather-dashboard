@@ -2,7 +2,7 @@ import { Flex, Grid, Typography, theme } from 'antd';
 import { formatNumber } from '../../../shared/format.js';
 import { slotColors } from '../../../shared/slotColors.js';
 import { METRICS } from '../metrics.js';
-import { Panel } from './Panel.jsx';
+import { Panel } from '../../../shared/Panel.jsx';
 
 /**
  * Lectura actual de A y B en barras horizontales, una métrica por bloque y cada una con su

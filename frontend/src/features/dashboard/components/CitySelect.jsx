@@ -1,7 +1,7 @@
 import { Select } from 'antd';
 import { useState } from 'react';
 import { isValidCityName, normalizeCity, sameCity } from '../../../shared/cities.js';
-import { SlotDot } from './SlotDot.jsx';
+import { SlotDot } from '../../../shared/SlotDot.jsx';
 
 // TRACKED_CITIES vive solo en el backend; aquí basta una lista corta de sugerencias.
 const CITY_SUGGESTIONS = ['Bogota', 'Medellin', 'Cali', 'Cartagena', 'Barranquilla', 'Bucaramanga'];
