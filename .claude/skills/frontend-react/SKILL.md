@@ -1,0 +1,249 @@
+---
+name: frontend-react
+description: Guía para implementar o modificar el frontend del Weather Dashboard (React + Vite + Ant Design + Zustand + TanStack React Query + Recharts). Úsala siempre que vayas a tocar algo dentro de frontend/ — selección e intercambio de ciudades, tarjetas, gráfico, tabla del histórico, export CSV, WebSocket de datos nuevos, estados de carga/error/fallback/primera consulta, responsive o el AgentPanel del chat.
+---
+
+# Frontend React — Weather Dashboard
+
+Lee primero `CLAUDE.md` (contrato de API, tabla de `source`, evento WebSocket, variables `VITE_*`,
+estilo). Esta skill dice *cómo* construir el frontend. Detalle de estado, caché y WebSocket en
+[estado-y-datos.md](estado-y-datos.md).
+
+## Stack
+
+React 18 · Vite 5 · JavaScript (`.jsx`) con JSDoc · antd 5 · @ant-design/icons · zustand 4 ·
+@tanstack/react-query 5 · recharts 2 · dayjs (ya viene con antd). Sin más dependencias de UI,
+sin CSS-in-JS extra y **sin router**: es una sola página (el dashboard) y el agente es un panel encima.
+
+### Gráficos: Recharts
+
+Se usa **Recharts** para la serie de temperatura/humedad de las dos ciudades:
+- Es declarativo en JSX (`<LineChart><Line/></LineChart>`), así que se lee igual que el resto de componentes AntD; quien revisa no tiene que descifrar un objeto de configuración.
+- `ResponsiveContainer` resuelve el ancho fluido sin código extra, clave para el responsive.
+- Cubre lo que pedimos (líneas, tooltip, leyenda, dos ejes) con un bundle menor que `@ant-design/plots` (G2) y sin el manejo manual de `ref`/`canvas` de Chart.js.
+
+### Color por posición, no por ciudad
+
+La ciudad **A siempre es azul y la B siempre naranja**, sea cual sea el par. Así, al intercambiar
+o cambiar ciudades, el color sigue diciendo "izquierda/derecha". Un solo lugar lo define:
+
+```js
+/**
+ * Colores de las posiciones A y B a partir de los tokens del tema.
+ * @param {import('antd').GlobalToken} token
+ */
+export function slotColors(token) {
+  return { A: token.colorPrimary, B: token.orange };
+}
+```
+
+Tarjeta, línea del gráfico, chip de la tabla y leyenda usan `slotColors(token)[slot]`. Nunca un mapa `ciudad → color`.
+
+## Estructura por feature
+
+```
+frontend/src/
+├── main.jsx
+├── app/
+│   ├── App.jsx               # ConfigProvider + AntApp + AppLayout
+│   ├── AppLayout.jsx         # cabecera con ConnectionStatus; DashboardPage; AgentPanel; monta useWeatherSocket
+│   ├── providers.jsx         # QueryClientProvider (+ Devtools solo en dev)
+│   └── queryClient.js
+├── shared/
+│   ├── config.js             # API_URL y WS_URL desde import.meta.env
+│   ├── http.js               # apiGet, apiPost, apiDownload, ApiError
+│   ├── format.js             # formatTemperature, formatDateTime, formatRelative…
+│   ├── slotColors.js
+│   ├── useComparisonStore.js # Zustand: ciudades A/B y filtros (lo leen dashboard e history)
+│   └── types.js              # @typedef WeatherReading, CityResult, AgentMessage…
+├── realtime/
+│   ├── useWeatherSocket.js   # conexión, reconexión, invalidación de caché
+│   ├── useLiveStore.js       # Zustand: estado de conexión y ciudades con datos nuevos
+│   └── ConnectionStatus.jsx
+└── features/
+    ├── dashboard/
+    │   ├── api.js · queries.js
+    │   ├── DashboardPage.jsx
+    │   └── components/       # CityPicker, CityCard, SourceTag, FallbackBanner, FirstFetchNotice, CityErrorResult, ComparisonChart
+    ├── history/
+    │   ├── api.js · queries.js
+    │   └── components/       # HistoryToolbar, HistoryTable, ExportCsvButton
+    └── agent/
+        ├── api.js · queries.js · useAgentStore.js
+        ├── AgentPanel.jsx    # único componente contenedor del chat
+        └── components/       # ConversationSelect, MessageList, AgentMessage, EvidenceChips, RunStrip, ChatInput
+```
+
+Reglas:
+- Un componente por archivo, nombre del archivo = nombre del componente.
+- Una feature no importa componentes de otra. Lo que comparten (ciudades elegidas) vive en `shared/useComparisonStore.js`.
+- `api.js` = funciones `fetch` puras; `queries.js` = hooks de React Query y query keys. Los componentes nunca llaman a `fetch` directamente.
+- Nada de carpetas `utils/`, `helpers/`, `services/` genéricas ni archivos `index.js` que solo re-exportan.
+
+## Frontera Zustand ↔ React Query
+
+| Va en **React Query** (estado de servidor) | Va en **Zustand** (estado de UI/cliente) |
+|---|---|
+| `dashboard-data` del par A/B | Ciudades A y B, `hours` |
+| Página actual del histórico (`/weather/`) | Filtro de la tabla (`both`/`A`/`B`), rango de fechas, nº de página |
+| Descarga del CSV (`useMutation`) | Estado de la conexión WS y ciudades con "datos nuevos" |
+| Conversaciones y mensajes (con su run embebido) | AgentPanel abierto/cerrado, conversación seleccionada |
+| Envío de mensaje al agente (`useMutation`) | |
+
+Regla de una línea: **si viene del backend, vive en React Query; si solo existe en el navegador, vive en Zustand.**
+Nunca copies una respuesta del servidor a un store, ni guardes en React Query cosas que el backend no conoce.
+Las **dos ciudades** entran siempre en las query keys del dashboard y del histórico; cambiar una dispara la consulta sin `useEffect`.
+Estado que solo le importa a un componente (p. ej. si la franja de un run está desplegada) es `useState` local, no Zustand.
+
+Detalle, query keys y forma de cada store en [estado-y-datos.md](estado-y-datos.md).
+
+## Dashboard (una sola página)
+
+De arriba abajo: `CityPicker` → dos `CityCard` → `ComparisonChart` → tabla del histórico. Botón
+"Preguntar al agente" en la cabecera del dashboard.
+
+**`CityPicker`**
+- Dos `Select showSearch` (A y B) con texto libre: el usuario escribe cualquier ciudad (Cali, Medellín…). Sugerencias de `TRACKED_CITIES` y de ciudades ya consultadas.
+- La opción elegida en uno aparece **deshabilitada** en el otro (`options` con `disabled: city === otherCity`, comparando normalizado).
+- Botón de intercambio (`SwapOutlined`, `aria-label="Intercambiar ciudades"`) entre ambos → `swapCities()`.
+- Al cambiar o intercambiar: las tarjetas y el gráfico muestran `Skeleton`, la tabla conserva las filas previas atenuadas, el filtro de la tabla vuelve a "Ambas" y el CSV usa ya las ciudades nuevas. Todo eso sale de las query keys y de la acción del store; no hay `useEffect` que lo coordine.
+
+**`CityCard`** (una por `slot`): `Card` con borde/acento del color de su posición, `Statistic` (temperatura, humedad, viento), hora de la lectura (`observed_at`, relativa: "hace 25 min") y `SourceTag`:
+
+| `source` | `SourceTag` | Además |
+|---|---|---|
+| `cache` | `Tag` "En caché" | — |
+| `api` | `Tag color="green"` "En vivo" | — |
+| `first_fetch` | `Tag color="blue"` "Primera consulta" | `FirstFetchNotice`: `Alert type="info"` "Es la primera vez que consultamos esta ciudad; el histórico empieza hoy." |
+| `db_fallback` | `Tag color="warning"` "Dato guardado" | `FallbackBanner`: `Alert type="warning"` "OpenWeather no respondió; mostramos la última lectura guardada de Medellín (hoy 14:05)." |
+
+Si la ciudad viene con `status: "error"`, su tarjeta muestra `CityErrorResult` (`Result status="warning"`, `error.detail`, "Código de referencia: WX-7F3A2C" con `Typography.Text copyable`, botón "Reintentar" → `refetch`). **La otra tarjeta se ve normal.** El banner y la etiqueta son por ciudad, nunca globales.
+
+**`ComparisonChart`**: Recharts, una línea por ciudad con el color de su slot. Si una ciudad tiene un solo punto (`first_fetch`), se dibuja el punto (`dot`) y una nota bajo el gráfico: "Medellín tiene una sola lectura; la serie crecerá con las próximas consultas." Una ciudad en error simplemente no tiene línea, con la leyenda indicándolo.
+
+**Histórico** (feature `history`, debajo del gráfico)
+- `HistoryToolbar`: `Segmented` "Ambas · Cali · Medellín" (valores `both`/`A`/`B`, etiquetas con el nombre real y el punto de color), `DatePicker.RangePicker` (máx. 31 días, `disabledDate`), `ExportCsvButton`.
+- `HistoryTable`: `Table` con **paginación de servidor** (`current`, `pageSize`, `total: data.count`), `rowKey="id"`, columna ciudad con el color de su slot. Con `placeholderData: keepPreviousData`, mientras `isPlaceholderData` la tabla se atenúa (`style={{ opacity: 0.5 }}`) y `loading` está activo: el usuario ve que son filas viejas.
+- `ExportCsvButton`: exporta con las ciudades y el rango **actuales**; `loading` mientras descarga.
+
+## AgentPanel
+
+El chat es **pequeño** y no tapa el dashboard en desktop. Es **un único componente contenedor**
+`AgentPanel`; no hay página de agente ni panel lateral de run.
+
+- Desktop (`>= md`): `Drawer placement="right" width={400} mask={false}`, abierto con el botón "Preguntar al agente" del dashboard. El dashboard sigue usable detrás.
+- Mobile (`< md`): el mismo `AgentPanel` con `width="100%"`, abierto con un `FloatButton` (`MessageOutlined`). El botón flotante se oculta con el panel abierto.
+- Abierto/cerrado: `useAgentStore` (`isOpen`, `open`, `close`).
+- Cabecera: `ConversationSelect` (`Select size="small"` con las conversaciones, la más reciente arriba) + botón "Nueva".
+- Cuerpo: `MessageList` con scroll propio; al llegar un mensaje se baja al final.
+- Cada respuesta del asistente (`AgentMessage`) lleva:
+  - `EvidenceChips`: un `Tag` por evidencia ("Cali · 168 registros · 17–23 nov"). Es lo que demuestra que la respuesta sale de la BD.
+  - `RunStrip`: una línea discreta con estado (`Badge`: verde `succeeded`, naranja `needs_clarification`, rojo `failed`), nº de tools y duración ("2 tools · 2,3 s"). Al hacer clic se despliega (`useState` local) la vista breve de tools: nombre, `arguments_summary`, `result_summary` y error si lo hubo. Sin JSON crudo.
+- `ChatInput`: `Input.TextArea autoSize={{ maxRows: 4 }}` + enviar; deshabilitado mientras la mutación está pendiente; Enter envía, Shift+Enter salto de línea.
+- Sin LLM configurado (503 `llm_no_configurado`): `Result` dentro del panel explicando que falta `LLM_MODEL`/key en `.env`; el dashboard no se entera.
+
+## Estados: carga, vacío, error, éxito, fallback
+
+Cada vista que consume datos resuelve todos, en este orden:
+
+| Estado | Cómo se ve |
+|---|---|
+| Carga inicial o par nuevo (`isPending`) | `Skeleton active` con la forma de tarjetas y gráfico. Nada de `Spin` a pantalla completa |
+| Paginando/filtrando la tabla (`isPlaceholderData`) | Filas previas atenuadas + `loading` de la tabla |
+| Error de la petición (`isError`) | `Result status="warning"` con `error.message` y "Reintentar" → `refetch()` |
+| Error de una ciudad (`status: "error"`) | `CityErrorResult` en su tarjeta; la otra normal |
+| Vacío | `Empty` con texto del dominio: "No hay registros de Medellín en ese rango." |
+| Primera consulta | Tarjeta normal + `FirstFetchNotice` + serie de un punto con nota |
+| Fallback | Tarjeta normal + `SourceTag` "Dato guardado" + `FallbackBanner` |
+| Éxito | El contenido |
+
+Errores de mutaciones (export, enviar mensaje): `message.error(...)` vía `App.useApp()`, no `alert()`.
+
+## Responsive
+
+- `Grid.useBreakpoint()` para decidir layout; `Row`/`Col` con `xs={24} md={12}` para las dos tarjetas.
+- `< md`: tarjetas apiladas, `CityPicker` en columna con el botón de intercambio girado (`SwapOutlined rotate={90}`), gráfico de 240 px, tabla `size="small"` con `scroll={{ x: true }}`, AgentPanel a pantalla completa con `FloatButton`.
+- `>= md`: tarjetas lado a lado, gráfico de 320 px, AgentPanel de 400 px.
+- Prueba a 375 px y 1280 px antes de dar algo por terminado.
+
+## Datos nuevos en tiempo real
+
+`useWeatherSocket` se monta **una vez** en `AppLayout`. Al recibir `weather.created`:
+1. Si la ciudad es A o B, invalida el dashboard y el histórico del par actual (ver [estado-y-datos.md](estado-y-datos.md#websocket)); si no, lo ignora.
+2. Marca la ciudad en `useLiveStore` → `Tag color="green"` "Nuevo" en su tarjeta; se limpia a los 10 s.
+3. Si la tabla no está en la página 1, muestra `Alert` "Hay registros nuevos" con botón "Ver" que vuelve a la página 1 (no se mueve la tabla bajo el cursor).
+
+`ConnectionStatus` en la cabecera: `Badge status` `success` (en vivo) / `processing` (reconectando) / `default` (desconectado).
+
+## Estilo (además de `CLAUDE.md §7`)
+
+**JSDoc en español** en cada componente, hook, store y función exportada: qué hace y, si no es
+obvio, `@param`/`@returns`. Los tipos del dominio se declaran una vez con `@typedef` en `shared/types.js`.
+
+**Así sí** — hook pequeño, nombre del dominio, la key incluye las dos ciudades:
+
+```jsx
+/**
+ * Datos de comparación del par de ciudades elegido.
+ * @param {[string, string]} cities Ciudades en posición A y B.
+ * @param {number} hours Ventana de la serie, en horas.
+ */
+export function useDashboardData(cities, hours) {
+  return useQuery({
+    queryKey: dashboardKeys.comparison(cities, hours),
+    queryFn: () => fetchDashboardData(cities, hours),
+    enabled: cities.every(Boolean),
+  });
+}
+```
+
+**Así no** — fetch en `useEffect`, estado de servidor duplicado en Zustand, sin estados de error:
+
+```jsx
+export default function Dashboard() {
+  const { data, setData } = useStore();   // respuesta del backend guardada en Zustand
+  // fetch data
+  useEffect(() => {
+    fetch(`http://localhost:8000/api/dashboard-data/?cities=${a},${b}`)  // URL hardcodeada
+      .then((r) => r.json())
+      .then((d) => { console.log(d); setData(d); });  // sin manejo de error
+  }, [a, b]);
+  return <div>{data && data.cities.map((c) => <div>{c.city}</div>)}</div>;  // sin key, sin loading
+}
+```
+
+**Así sí** — la tarjeta decide por `source` y `slot`, no por el nombre de la ciudad:
+
+```jsx
+/** Tarjeta de una ciudad con su lectura actual, su origen y los avisos que correspondan. */
+export function CityCard({ result }) {
+  const { token } = theme.useToken();
+  const isNew = useLiveStore((s) => s.newDataCities.includes(result.city));
+
+  if (result.status === "error") return <CityErrorResult result={result} />;
+
+  return (
+    <Card
+      title={result.city}
+      style={{ borderTop: `3px solid ${slotColors(token)[result.slot]}` }}
+      extra={<Space>{isNew && <Tag color="green">Nuevo</Tag>}<SourceTag source={result.source} /></Space>}
+    >
+      {result.source === "db_fallback" && <FallbackBanner city={result.city} observedAt={result.observed_at} />}
+      {result.source === "first_fetch" && <FirstFetchNotice />}
+      <WeatherStatistics reading={result.current} />
+    </Card>
+  );
+}
+```
+
+**Así no** — color por ciudad y abstracción genérica sin segundo uso:
+
+```jsx
+const CITY_COLORS = { Bogota: "#1677ff", Madrid: "#fa8c16" };  // Cali + Medellín quedan sin color
+
+// Generic reusable data card component
+export const GenericDataCard = ({ config, data, renderers, options = {} }) => {
+  // Map over config fields
+  return config.fields.map((field) => renderers[field.type]?.(data[field.key], options));
+};
+```
