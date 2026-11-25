@@ -41,7 +41,6 @@ Fase 3: Channels, `WeatherConsumer` en `/ws/weather/` con `AllowedHostsOriginVal
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
 - La fase 3 debe agregar el test 9 de la skill (`record_weather` emite el evento solo si la fila es nueva).
-- Fase 2 sin probar con una `OPENWEATHER_API_KEY` real: `api`, `first_fetch` y `cache` solo están cubiertos con mocks. Verificar antes de la fase 4 (comandos abajo).
 - README › Decisiones y tabla de cache (claves `weather:current:{city}` 600 s y `weather:history:{city}:{hours}` 60 s) se escriben en la fase 8; las decisiones están arriba.
 
 ## Cómo verificar lo hecho
@@ -57,7 +56,7 @@ docker compose exec frontend npm run lint
 ```
 Abrir <http://localhost:5173>: cabecera "Weather Dashboard" y un `Empty` de AntD.
 
-**Fase 2**
+**Fase 2** · verificada el 2026-11-25 con API real: Cali y Medellín respondieron `status=200` (80–300 ms) y quedó 1 fila de cada una (`first_fetch`). Los pasos `cache`, `api` y `db_fallback` se probaron a mano con los comandos de abajo.
 ```bash
 docker compose up --build -d
 docker compose exec backend python manage.py test          # 24 tests
@@ -65,5 +64,5 @@ curl "localhost:8000/api/dashboard-data/?cities=Cali,Medellin"   # sin key: erro
 curl "localhost:8000/api/weather/?cities=Cali,Medellin&page_size=5"
 curl -i "localhost:8000/api/weather/export/?cities=Cali&date_from=2026-11-20&date_to=2026-11-24"
 ```
-Con `OPENWEATHER_API_KEY` en `.env`: primera petición → `first_fetch`, la siguiente → `cache`;
-pasados 10 min → `api`. Quitar la key y esperar la cache → `db_fallback`.
+Con `OPENWEATHER_API_KEY` en `.env` (recrear con `docker compose up -d backend`): primera petición → `first_fetch`, la siguiente → `cache`;
+tras `docker compose exec redis redis-cli FLUSHDB` → `api`. Con una key inválida + `FLUSHDB` → `db_fallback`; una ciudad sin filas (Cartagena) → error con `reference`.
