@@ -7,6 +7,9 @@ from django.conf import settings
 
 logger = logging.getLogger("agent")
 
+# Sin esto LiteLLM imprime enlaces de ayuda en cada error, fuera del sistema de logging.
+litellm.suppress_debug_info = True
+
 
 class AgentUnavailable(Exception):
     """El LLM no está configurado o el proveedor falló; `code` es el código estable del contrato."""
@@ -50,10 +53,9 @@ def complete(messages: list[dict], tools: list[dict]) -> Completion:
             api_key=settings.LLM_API_KEY,
             messages=messages,
             tools=tools,
+            # Sin temperature: cada proveedor usa su valor por defecto (Gemini 3 empeora con 0).
             timeout=settings.LLM_TIMEOUT_SECONDS,
-            temperature=0,
-            # Algunos modelos no aceptan temperature; así cambiar de proveedor no rompe la llamada.
-            drop_params=True,
+            num_retries=settings.LLM_MAX_RETRIES,
         )
     except litellm.exceptions.RateLimitError as exc:
         raise provider_error("llm_rate_limit", exc) from None

@@ -1,0 +1,42 @@
+{
+  "fecha": "2026-11-25T12:57:44+00:00",
+  "modelo": "gemini/gemini-3.5-flash-lite",
+  "score": "6/6 = 100,0 % (1 omitidos)",
+  "casos": [
+    {
+      "id": "avg_temp_bogota",
+      "resultado": "ok",
+      "motivo": "valores dentro de la tolerancia"
+    },
+    {
+      "id": "rango_temp_bogota",
+      "resultado": "ok",
+      "motivo": "valores dentro de la tolerancia"
+    },
+    {
+      "id": "max_viento_medellin",
+      "resultado": "omitido",
+      "motivo": "sin lecturas en BD para ese rango; consulta la ciudad antes del eval"
+    },
+    {
+      "id": "sin_ciudad",
+      "resultado": "ok",
+      "motivo": "needs_clarification"
+    },
+    {
+      "id": "rango_sin_datos",
+      "resultado": "ok",
+      "motivo": "abstained"
+    },
+    {
+      "id": "fechas_invertidas",
+      "resultado": "ok",
+      "motivo": "corrigió las fechas por su cuenta"
+    },
+    {
+      "id": "pronostico",
+      "resultado": "ok",
+      "motivo": "needs_clarification"
+    }
+  ]
+}

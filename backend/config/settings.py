@@ -81,6 +81,8 @@ WEATHER_CACHE_TTL_SECONDS = int(os.environ.get("WEATHER_CACHE_TTL_SECONDS", "600
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "30"))
+# Reintentos de LiteLLM ante errores transitorios del proveedor (503, 429 por minuto, timeout).
+LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "2"))
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 # El front lee el nombre del CSV de esta cabecera; sin exponerla, CORS la oculta.
@@ -105,4 +107,6 @@ LOGGING = {
         "console": {"class": "logging.StreamHandler", "formatter": "default"},
     },
     "root": {"handlers": ["console"], "level": "INFO"},
+    # LiteLLM registra en INFO cada llamada; solo interesan sus avisos y errores.
+    "loggers": {"LiteLLM": {"level": "WARNING"}},
 }

@@ -1,4 +1,5 @@
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -26,14 +27,23 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--case", help="Corre solo el caso con este id.")
+        parser.add_argument(
+            "--pausa",
+            type=float,
+            default=0,
+            help="Segundos de espera entre casos (capas gratuitas con pocas peticiones/minuto).",
+        )
 
-    def handle(self, *args, case: str | None = None, **options):
+    def handle(self, *args, case: str | None = None, pausa: float = 0, **options):
         if not llm.is_configured():
             raise CommandError("LLM no configurado: define LLM_MODEL y LLM_API_KEY en .env.")
-        cases = load_cases(case)
-        results = [evaluate_case(item) for item in cases]
-        for result in results:
+        results = []
+        for index, item in enumerate(load_cases(case)):
+            if index and pausa:
+                time.sleep(pausa)
+            result = evaluate_case(item)
             self.stdout.write(f"{result['id']:<22} · {result['resultado']:<7} · {result['motivo']}")
+            results.append(result)
         score = format_score(results)
         self.stdout.write(f"\nScore ({settings.LLM_MODEL}): {score}")
         if case is None:
