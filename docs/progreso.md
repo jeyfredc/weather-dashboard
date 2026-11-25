@@ -11,7 +11,7 @@ Breve: estado, no historia.
 | 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
 | 3 | WebSocket | hecho | _anótalo tú_ | `aed70b1` |
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
-| 5 | Frontend histórico + tiempo real | hecho (sin commit) | _anótalo tú_ | |
+| 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
 | 6 | Agente backend | pendiente | | |
 | 7 | Agente frontend | pendiente | | |
 | 8 | Entrega | pendiente | | |
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Commits de la fase 5 (backend: `CORS_EXPOSE_HEADERS` + test; frontend: histórico y tiempo real). Después, fase 6: parte B de `agente.md` (modelos, tools, runner LiteLLM, endpoints, tests con LLM mockeado y eval set).
+Fase 6: parte B de `agente.md` (modelos, tools, runner LiteLLM, endpoints, tests con LLM mockeado y eval set).
 
 ## Decisiones tomadas durante el desarrollo
 
