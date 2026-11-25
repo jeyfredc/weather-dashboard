@@ -6,12 +6,14 @@ export class ApiError extends Error {
    * @param {number} status Status HTTP (0 si no hubo respuesta).
    * @param {string} code Código estable del backend.
    * @param {string} detail Mensaje para mostrar al usuario.
+   * @param {string} [reference] Referencia para cruzar con el log (p. ej. `run_7c21`).
    */
-  constructor(status, code, detail) {
+  constructor(status, code, detail, reference) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.reference = reference;
   }
 }
 
@@ -31,14 +33,15 @@ function buildUrl(path, params = {}) {
 }
 
 /**
- * GET a la API que devuelve la respuesta si es OK o lanza `ApiError` con el mensaje del backend.
+ * Petición a la API que devuelve la respuesta si es OK o lanza `ApiError` con el mensaje del backend.
  * @param {string} path
  * @param {Record<string, unknown>} [params]
+ * @param {RequestInit} [init]
  */
-async function request(path, params) {
+async function request(path, params, init) {
   let response;
   try {
-    response = await fetch(buildUrl(path, params));
+    response = await fetch(buildUrl(path, params), init);
   } catch {
     // fetch solo falla así sin respuesta (backend caído, red); el TypeError del navegador no es legible.
     throw new ApiError(0, 'network_error', 'No pudimos conectar con el servidor.');
@@ -49,6 +52,7 @@ async function request(path, params) {
       response.status,
       body.code ?? 'http_error',
       body.detail ?? 'El servidor no pudo completar la petición.',
+      body.run_reference,
     );
   }
   return response;
@@ -61,6 +65,20 @@ async function request(path, params) {
  */
 export async function apiGet(path, params) {
   const response = await request(path, params);
+  return response.json();
+}
+
+/**
+ * POST con cuerpo JSON que devuelve el JSON de la respuesta o lanza `ApiError`.
+ * @param {string} path
+ * @param {unknown} body
+ */
+export async function apiPost(path, body) {
+  const response = await request(path, undefined, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
   return response.json();
 }
 

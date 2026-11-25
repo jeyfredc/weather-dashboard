@@ -1,4 +1,6 @@
 import { Flex, Grid, Layout, Typography, theme } from 'antd';
+import { AgentPanel } from '../features/agent/AgentPanel.jsx';
+import { AskAgentButton } from '../features/agent/components/AskAgentButton.jsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.jsx';
 import { HistoryPanel } from '../features/history/HistoryPanel.jsx';
 import { ConnectionStatus } from '../realtime/ConnectionStatus.jsx';
@@ -9,8 +11,9 @@ import { TechFooter } from './TechFooter.jsx';
 const CONTENT_WIDTH = 1280;
 
 /**
- * Estructura de la página: cabecera con el nombre de la app y el estado del tiempo real,
- * dashboard, histórico y pie técnico. Mantiene abierta la conexión WebSocket.
+ * Estructura de la página: cabecera con el nombre de la app, el estado del tiempo real y el
+ * acceso al agente; dashboard, histórico, pie técnico y el panel del chat encima.
+ * Mantiene abierta la conexión WebSocket.
  */
 export function AppLayout() {
   const isDesktop = Grid.useBreakpoint().md;
@@ -60,6 +63,7 @@ export function AppLayout() {
             Clima Comparado
           </Typography.Title>
           <ConnectionStatus onReconnect={reconnect} />
+          <AskAgentButton />
         </Flex>
       </Layout.Header>
       <Layout.Content
@@ -71,6 +75,7 @@ export function AppLayout() {
           <TechFooter />
         </Flex>
       </Layout.Content>
+      <AgentPanel />
     </Layout>
   );
 }

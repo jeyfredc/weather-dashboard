@@ -11,6 +11,7 @@ export const TONES = {
   warning: { bg: '#FFF4DB', border: '#F2C46D', text: '#6E3C00' },
   success: { bg: '#E7F6EC', border: '#A6DDB7', text: '#1E6B3A' },
   danger: { bg: '#FDECEA', border: '#F5B5AE', text: '#B42318' },
+  violet: { bg: '#F1ECFB', border: '#CDBDF0', text: '#5B2BB5' },
 };
 
 /** Tema de Ant Design con la paleta, tipografía y radios del prototipo. */

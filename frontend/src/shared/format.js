@@ -4,6 +4,8 @@ import 'dayjs/locale/es';
 dayjs.locale('es');
 
 const decimalFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
+// En español los números de 4 cifras no se agrupan por defecto (1008); el prototipo pide 1.008.
+const integerFormat = new Intl.NumberFormat('es-CO', { useGrouping: 'always' });
 
 /**
  * Número con un decimal como máximo y coma decimal: 27,4.
@@ -11,6 +13,14 @@ const decimalFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 
  */
 export function formatNumber(value) {
   return decimalFormat.format(value);
+}
+
+/**
+ * Entero con punto de miles: 1.008.
+ * @param {number} value
+ */
+export function formatInteger(value) {
+  return integerFormat.format(value);
 }
 
 /**
