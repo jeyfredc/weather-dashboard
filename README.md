@@ -202,6 +202,9 @@ docker compose up --build
 
 - Frontend: <http://localhost:5173>
 - Backend: <http://localhost:8000/api/health/>
+- Postgres (DBeaver, psql…): `localhost:5434`, base/usuario/contraseña de `.env` (por defecto
+  `weather`). Se publica en 5434 y no en 5432 para no chocar con un Postgres instalado en el equipo;
+  dentro de Docker el backend sigue usando `db:5432`.
 
 El backend aplica las migraciones al arrancar (`entrypoint.sh`: `migrate` → `daphne`) y los
 cuatro servicios tienen healthcheck. No hay datos sembrados: todo dato viene de OpenWeather.

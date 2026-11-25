@@ -186,3 +186,5 @@ curl https://<url>/api/health/                         # 200, abierto
 curl -i https://<url>/                                 # 401 + WWW-Authenticate
 curl -u usuario:clave https://<url>/api/weather/?cities=Bogota
 ```
+
+**Puerto de Postgres en el host** · 2026-11-25. Compose publica la BD en `localhost:5434` (antes 5432) porque un Postgres instalado en Windows ocupaba el 5432 y DBeaver se conectaba a él ("password authentication failed for user weather"). Dentro de Docker nada cambia: el backend sigue en `db:5432` (`POSTGRES_PORT=5432`). Verificado con `psql -h host.docker.internal -p 5434 -U weather` (30 lecturas) y `/api/health/` ok.

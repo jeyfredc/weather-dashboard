@@ -125,7 +125,7 @@ docker compose exec backend python manage.py run_agent_eval            # eval se
 docker compose exec frontend npm run lint
 ```
 
-Puertos: frontend `5173`, backend `8000`, postgres `5432`, redis `6379`.
+Puertos: frontend `5173`, backend `8000`, postgres `5434` en el host (`db:5432` dentro de Docker), redis `6379`.
 
 Reglas del `docker-compose.yml`:
 - `db` y `redis` con `healthcheck`; `backend` usa `depends_on: condition: service_healthy`.
