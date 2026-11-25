@@ -9,7 +9,7 @@ Breve: estado, no historia.
 |---|---|---|---|---|
 | 1 | Docker y esqueleto | hecho | _anótalo tú_ | `08fa477`, `48fb031`, `1dec0ea` |
 | 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
-| 3 | WebSocket | pendiente | | |
+| 3 | WebSocket | hecho | _anótalo tú_ | _este commit_ |
 | 4 | Frontend dashboard | pendiente | | |
 | 5 | Frontend histórico + tiempo real | pendiente | | |
 | 6 | Agente backend | pendiente | | |
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 3: Channels, `WeatherConsumer` en `/ws/weather/` con `AllowedHostsOriginValidator`, `broadcast_weather_created` llamado con `transaction.on_commit` desde `record_weather` solo cuando la fila es nueva, y su test (HU-06).
+Fase 4: frontend del dashboard (selección de dos ciudades, tarjetas con `source`, gráfico) consumiendo `/api/dashboard-data/`.
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -35,12 +35,13 @@ Fase 3: Channels, `WeatherConsumer` en `/ws/weather/` con `AllowedHostsOriginVal
 - 2026-11-24 · `settings.py` solo lee las variables que ya se usan (Django, Postgres, Redis, CORS) · las de OpenWeather (ya leídas) y LLM entran con su fase.
 - 2026-11-24 · `HealthView` responde 503 `dependency_unavailable` si falla BD o Redis · el healthcheck de compose necesita un fallo real.
 - 2026-11-24 · El `Dockerfile` del backend quita CRLF de `entrypoint.sh` · el repo se trabaja en Windows.
+- 2026-11-24 · `on_commit(..., robust=True)` para el broadcast · si Redis cae después de guardar, la lectura ya está en BD: se loguea el fallo del WebSocket y la petición responde normal.
+- 2026-11-24 · El `timestamp` del evento WS usa el `DateTimeField` de DRF · mismo formato (`...Z`) que la API REST.
 
 ## Pendientes y deuda conocida
 
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
-- La fase 3 debe agregar el test 9 de la skill (`record_weather` emite el evento solo si la fila es nueva).
 - README › Decisiones y tabla de cache (claves `weather:current:{city}` 600 s y `weather:history:{city}:{hours}` 60 s) se escriben en la fase 8; las decisiones están arriba.
 
 ## Cómo verificar lo hecho
@@ -66,3 +67,12 @@ curl -i "localhost:8000/api/weather/export/?cities=Cali&date_from=2026-11-20&dat
 ```
 Con `OPENWEATHER_API_KEY` en `.env` (recrear con `docker compose up -d backend`): primera petición → `first_fetch`, la siguiente → `cache`;
 tras `docker compose exec redis redis-cli FLUSHDB` → `api`. Con una key inválida + `FLUSHDB` → `db_fallback`; una ciudad sin filas (Cartagena) → error con `reference`.
+
+**Fase 3** · verificada el 2026-11-24: 29 tests (5 nuevos en `test_realtime.py`); handshake real 101 con `Origin: http://localhost:5173` y 403 con un origen ajeno; `broadcast_weather_created` publica por Redis sin error.
+```bash
+docker compose up --build -d backend
+docker compose exec backend python manage.py test weather.tests.test_realtime
+curl -s -o /dev/null -w "%{http_code}\n" -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  -H "Origin: http://localhost:5173" --max-time 3 localhost:8000/ws/weather/   # 101
+```

@@ -8,12 +8,14 @@ from enum import StrEnum
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
 from weather import openweather, selectors
 from weather.models import WeatherData
 from weather.openweather import CityNotFound, WeatherProviderError
+from weather.realtime import broadcast_weather_created
 
 logger = logging.getLogger("weather")
 
@@ -70,7 +72,8 @@ def serialize_reading(row: WeatherData) -> dict:
 
 
 def record_weather(city: str, payload: dict) -> dict:
-    """Guarda la lectura de OpenWeather (sin duplicar la misma medición) y la deja en cache."""
+    """Guarda la lectura de OpenWeather sin duplicar la medición, la deja en cache y, si es
+    nueva, la emite por WebSocket."""
     row, created = WeatherData.objects.get_or_create(
         city=city,
         timestamp=payload["timestamp"],
@@ -84,6 +87,9 @@ def record_weather(city: str, payload: dict) -> dict:
     cache.set(current_weather_key(city), reading, settings.WEATHER_CACHE_TTL_SECONDS)
     if created:
         invalidate_city_history(city)
+        # Tras el commit, para que el navegador nunca reciba un id que aún no existe; robust
+        # evita que un Redis caído convierta una lectura ya guardada en un 500.
+        transaction.on_commit(lambda: broadcast_weather_created(row), robust=True)
     return reading
 
 
