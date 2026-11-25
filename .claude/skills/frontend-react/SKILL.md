@@ -17,10 +17,10 @@ sin CSS-in-JS extra y **sin router**: es una sola página (el dashboard) y el ag
 
 ### Gráficos: ECharts
 
-Se usa **ECharts 6** solo en `TrendChart`, la serie de las dos ciudades:
+Se usa **ECharts 6** en `TrendChart` (serie de las dos ciudades) y `CurrentBarsChart` (comparación actual):
 - El histórico tiene huecos de horas (solo crece con consultas reales). Los **cortes de eje** (`xAxis.breaks`, ECharts ≥ 6) comprimen esos tramos y se expanden con un clic, en vez de una recta larga que parece un dato.
 - Trae zoom (`dataZoom` inside + slider), tooltip por eje y animación del último punto (`effectScatter`) sin código propio.
-- Se registran solo los módulos usados desde `echarts/core` y se monta con `useRef` + `ResizeObserver` (hook `useEChart` en el mismo archivo), sin `echarts-for-react`.
+- Se registran solo los módulos usados desde `echarts/core` y se monta con `useRef` + `ResizeObserver` (hook `shared/useEChart.js`, que también registra los módulos), sin `echarts-for-react`.
 - En el tooltip la ciudad se escapa con `format.encodeHTML`: la escribe el usuario y el formatter devuelve HTML.
 
 ### Color por posición, no por ciudad
@@ -122,7 +122,7 @@ Si la ciudad viene con `status: "error"`, su tarjeta muestra `CityErrorResult` (
 
 **Gráficos** (HU-04), dos componentes:
 - `TrendChart` (ECharts): "Serie temporal · últimas 24 h" con `Segmented` de métrica, leyenda arriba con "Unidad: °C", eje X en hora local con los tramos sin lecturas de más de 2 h (o 1/12 de la ventana) comprimidos y etiquetados "03:27–11:54". A en línea continua, **B en línea discontinua** (`lineStyle.type: [7, 4]`), además del color. Solo el último punto de cada serie lleva círculo; el que llegó por WS late (`effectScatter`). Tooltip con cada ciudad y la diferencia A − B si midieron a la vez. Zoom (Ctrl + rueda, arrastre y barra) solo en `>= md`: en móvil arrastrar debe desplazar la página.
-- `CurrentBarsChart`: "Comparación entre ciudades · ahora", barras horizontales hechas con `div` (sin librería: son dos valores por métrica), **una por métrica, cada una con su propia escala fija** (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s; se amplía si un valor la supera). Al lado de `TrendChart` en `>= lg`.
+- `CurrentBarsChart` (ECharts): "Comparación entre ciudades · ahora", barras horizontales animadas, **un bloque (grid) por métrica, cada uno con su propia escala fija** (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s; se amplía si un valor la supera). Al lado de `TrendChart` en `>= lg`.
 - Ciudad en `db_fallback`: tramo sombreado (`markArea` color de aviso) desde `observed_at` hasta ahora, con la nota "sin datos desde 10:17".
 - Ciudad con una sola lectura (`first_fetch`): se dibuja el punto y la nota "Se necesitan al menos 2 lecturas para dibujar la serie; aparecerá sola cuando lleguen datos."
 - Ciudad en error: sin línea, y la leyenda lo indica.

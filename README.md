@@ -183,8 +183,8 @@ no hace pronósticos.
 - **Plan gratuito de Render:** el servicio se duerme tras 15 min sin tráfico (la primera visita
   tarda alrededor de 1 min); el Postgres gratuito caduca a los 30 días; el Key Value gratuito no
   persiste (da igual: solo guarda cache y mensajes de Channels).
-- **Bundle del frontend de ~1,8 MB (588 kB gzip)**: Ant Design completo y ECharts (solo los
-  módulos usados, +85 kB gzip respecto a Recharts); no se hizo code-splitting.
+- **Bundle del frontend de ~1,8 MB (596 kB gzip)**: Ant Design completo y ECharts (solo los
+  módulos usados, +94 kB gzip respecto a Recharts); no se hizo code-splitting.
 
 [↑ Índice](#indice)
 
@@ -589,13 +589,12 @@ un valor de 0 degrada el razonamiento.
   consultadas" porque el enunciado no lo pide.
 - **El front normaliza la ciudad igual que el backend**, para deshabilitar en un selector la
   ciudad ya elegida en el otro.
-- **Barras de la comparación actual con `div`** en lugar de una librería de gráficos: son dos
-  valores por métrica y así coincide con el prototipo.
-- **Serie temporal con ECharts 6 en lugar de Recharts**: el histórico solo crece con consultas
-  reales y tiene huecos de horas; los cortes de eje de ECharts (`xAxis.breaks`) comprimen esos
-  tramos en vez de dibujar una recta larga que parece un dato, y se expanden con un clic. Se
-  importan solo los módulos usados (`echarts/core`), sin `echarts-for-react`; Recharts salió del
-  proyecto porque solo lo usaba esta gráfica.
+- **Gráficas con ECharts 6 en lugar de Recharts**: el histórico solo crece con consultas reales
+  y tiene huecos de horas; los cortes de eje de ECharts (`xAxis.breaks`) comprimen esos tramos en
+  vez de dibujar una recta larga que parece un dato, y se expanden con un clic. La comparación
+  actual usa la misma librería (barras con escala fija por métrica, animadas al cambiar) para
+  que las dos gráficas se vean y se comporten igual. Se importan solo los módulos usados
+  (`echarts/core`, hook `shared/useEChart.js`), sin `echarts-for-react`.
 - **WebSocket con reconexión exponencial** (`min(30 s, 1 s·2^n)` + azar) y, tras 5 fallos, un
   botón "Reconectar" en vez de reintentar para siempre.
 
