@@ -44,6 +44,11 @@ Fase 5: tabla del histórico (`HistoryToolbar`, `HistoryTable`, `ExportCsvButton
 - 2026-11-24 · `vite.config.js` con `watch.usePolling` · en Docker sobre Windows el bind mount no propaga los cambios y Vite servía archivos viejos.
 - 2026-11-24 · `apiGet` convierte el fallo de red en `ApiError(0, 'network_error', ...)` · el `TypeError` del navegador no es legible.
 
+- 2026-11-25 · **El prototipo de Claude Design manda en lo visual** (lo pidió el usuario): etiquetas de origen "Cache Redis · TTL 10 min", "API OpenWeather", "API · primera consulta", "BD · dato de …" (cambiadas también en `CLAUDE.md §3` y la skill); cabecera "Clima Comparado"; en móvil los selectores van en una fila, no en columna.
+- 2026-11-25 · Tema en `shared/theme.js` (Inter + Space Grotesk por Google Fonts en `index.html`, paleta del prototipo, botones primarios oscuros); `Panel` es el bloque blanco común de tarjetas y gráficos.
+- 2026-11-25 · Los avisos de respaldo y de primera consulta van sobre las tarjetas, uno por ciudad afectada, con el nombre de la ciudad · así los muestra el prototipo; siguen siendo por ciudad.
+- 2026-11-25 · `CurrentBarsChart` con barras `div` y escala fija por métrica (35 °C, 100 %, 6 m/s, ampliable) en lugar de Recharts · son dos valores por métrica y así se ve en el prototipo.
+
 ## Pendientes y deuda conocida
 
 - El botón "Preguntar al agente" (y su `FloatButton` en móvil) aún no está en el dashboard: entra con el `AgentPanel` en la fase 7.
@@ -86,6 +91,8 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Connection: Upgrade" -H "Upgrade: w
 ```
 
 **Fase 4** · verificada el 2026-11-24 con capturas headless (Edge + DevTools) a 1280 y 375 px: tarjetas lado a lado en desktop y filas por métrica en móvil, sin scroll horizontal; `first_fetch` con aviso y nota de "al menos 2 lecturas"; `db_fallback` (simulado en el navegador) con banner, etiqueta "Dato guardado" y tramo sombreado; ciudad inexistente (`Zzqxw`) con error, `reference` y Reintentar, y la otra ciudad normal. Lint y build limpios.
+
+**Ajuste visual al prototipo** · verificado el 2026-11-25 con capturas a 1280 y 375 px: par real (Bogotá/Medellín), respaldo simulado + ciudad inexistente, y esqueleto de carga (petición colgada a propósito). Sin scroll horizontal. Nota: en capturas headless de página completa el gráfico de líneas que queda fuera de la ventana a veces sale en blanco; el DOM tiene las curvas (comprobado), es el pintado de la captura.
 ```bash
 docker compose up -d --build -V frontend     # -V renueva el volumen de node_modules (hay dependencias nuevas)
 docker compose exec frontend npm run lint

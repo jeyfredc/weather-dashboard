@@ -1,23 +1,17 @@
-import { Badge, Card, Col, Row, Space, Typography, theme } from 'antd';
-import { formatTime } from '../../../shared/format.js';
-import { slotColors } from '../../../shared/slotColors.js';
-import { METRICS, formatMetric } from '../metrics.js';
+import { Flex, Typography, theme } from 'antd';
+import { formatNumber } from '../../../shared/format.js';
+import { HEADING_FONT, TONES } from '../../../shared/theme.js';
+import { METRICS } from '../metrics.js';
 import { CityErrorResult } from './CityErrorResult.jsx';
-import { CityNotice } from './CityNotice.jsx';
+import { Panel } from './Panel.jsx';
+import { SlotDot } from './SlotDot.jsx';
 import { SourceTag } from './SourceTag.jsx';
 
-/**
- * Valor de la ciudad en una métrica, o una raya si la ciudad no tiene lectura.
- * @param {import('../../../shared/types.js').CityResult} result
- * @param {(typeof METRICS)[number]} metric
- */
-function cityValue(result, metric) {
-  return result.status === 'ok' ? formatMetric(result.current[metric.key], metric) : '—';
-}
+const ROW_COLUMNS = '92px minmax(0, 1fr) minmax(0, 1fr)';
 
 /**
  * Vista móvil de la comparación: una fila por métrica con las ciudades A y B en columnas,
- * y debajo los avisos o el error de cada ciudad.
+ * el origen de cada lectura al pie y, debajo, el error de la ciudad que no se pudo cargar.
  * @param {{
  *   results: import('../../../shared/types.js').CityResult[],
  *   onRetry: () => void,
@@ -26,60 +20,88 @@ function cityValue(result, metric) {
  */
 export function MobileComparison({ results, onRetry, retrying }) {
   const { token } = theme.useToken();
-  const colors = slotColors(token);
-  const rowStyle = { paddingBlock: 8, borderTop: `1px solid ${token.colorBorderSecondary}` };
+  const rowStyle = {
+    display: 'grid',
+    gridTemplateColumns: ROW_COLUMNS,
+    alignItems: 'baseline',
+    gap: '0 6px',
+    padding: 14,
+    borderBottom: `1px solid ${token.colorFillSecondary}`,
+  };
+  const failed = results.filter((result) => result.status === 'error');
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Card size="small">
-        <Row gutter={8} style={{ paddingBottom: 8 }}>
-          <Col span={8} />
+    <Flex vertical gap={16}>
+      <section
+        aria-label="Comparación actual"
+        style={{
+          background: token.colorBgContainer,
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadiusLG,
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ ...rowStyle, alignItems: 'center', paddingBlock: 12 }}>
+          <span />
           {results.map((result) => (
-            <Col span={8} key={result.slot}>
-              <Space direction="vertical" size={4}>
-                <Badge color={colors[result.slot]} text={<strong>{result.city}</strong>} />
-                {result.status === 'ok' && <SourceTag source={result.source} />}
-              </Space>
-            </Col>
+            <Flex align="center" gap={6} key={result.slot} style={{ minWidth: 0, fontSize: 13 }}>
+              <SlotDot slot={result.slot} size={8} />
+              <Typography.Text strong ellipsis>
+                {result.city}
+              </Typography.Text>
+            </Flex>
           ))}
-        </Row>
+        </div>
         {METRICS.map((metric) => (
-          <Row gutter={8} key={metric.key} style={rowStyle}>
-            <Col span={8}>
-              <Typography.Text type="secondary">{metric.label}</Typography.Text>
-            </Col>
+          <div key={metric.key} style={rowStyle}>
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+              {metric.label}
+            </Typography.Text>
             {results.map((result) => (
-              <Col span={8} key={result.slot}>
-                <Typography.Text strong>{cityValue(result, metric)}</Typography.Text>
-              </Col>
+              <span
+                key={result.slot}
+                style={{ fontFamily: HEADING_FONT, fontSize: 24, fontWeight: 600 }}
+              >
+                {result.status === 'ok' ? formatNumber(result.current[metric.key]) : '—'}
+                {result.status === 'ok' && <span style={{ fontSize: 14 }}> {metric.unit}</span>}
+              </span>
             ))}
-          </Row>
+          </div>
         ))}
-        <Row gutter={8} style={rowStyle}>
-          <Col span={8}>
-            <Typography.Text type="secondary">Lectura</Typography.Text>
-          </Col>
-          {results.map((result) => (
-            <Col span={8} key={result.slot}>
-              {result.status === 'ok' ? formatTime(result.observed_at) : '—'}
-            </Col>
-          ))}
-        </Row>
-      </Card>
-      {results.map((result) =>
-        result.status === 'error' ? (
-          <Card
-            size="small"
-            key={result.slot}
-            style={{ borderTop: `3px solid ${colors[result.slot]}` }}
-          >
-            <Badge color={colors[result.slot]} text={result.city} />
-            <CityErrorResult result={result} onRetry={onRetry} retrying={retrying} />
-          </Card>
-        ) : (
-          <CityNotice key={result.slot} result={result} />
-        ),
-      )}
-    </Space>
+        <div
+          style={{
+            ...rowStyle,
+            alignItems: 'start',
+            paddingBlock: 10,
+            borderBottom: 0,
+            background: token.colorBgLayout,
+          }}
+        >
+          <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+            Origen
+          </Typography.Text>
+          {results.map((result) =>
+            result.status === 'ok' ? (
+              <span key={result.slot}>
+                <SourceTag source={result.source} observedAt={result.observed_at} compact />
+              </span>
+            ) : (
+              <span key={result.slot} style={{ fontSize: 11, color: TONES.danger.text }}>
+                Sin datos
+              </span>
+            ),
+          )}
+        </div>
+      </section>
+      {failed.map((result) => (
+        <Panel key={result.slot} label={`Error de ${result.city}`}>
+          <Flex align="center" gap={8}>
+            <SlotDot slot={result.slot} />
+            <Typography.Text strong>{result.city}</Typography.Text>
+          </Flex>
+          <CityErrorResult result={result} onRetry={onRetry} retrying={retrying} />
+        </Panel>
+      ))}
+    </Flex>
   );
 }

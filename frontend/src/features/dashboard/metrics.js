@@ -1,13 +1,19 @@
 import { formatNumber } from '../../shared/format.js';
 
 /**
- * Métricas que se comparan, con su etiqueta y unidad.
- * @type {{ key: 'temperature' | 'humidity' | 'wind_speed', label: string, unit: string }[]}
+ * Métricas que se comparan, con su etiqueta, unidad y el tope de la escala de las barras.
+ * El tope es fijo para que el largo de una barra signifique lo mismo entre pares de ciudades.
+ * @type {{
+ *   key: 'temperature' | 'humidity' | 'wind_speed',
+ *   label: string,
+ *   unit: string,
+ *   scaleMax: number,
+ * }[]}
  */
 export const METRICS = [
-  { key: 'temperature', label: 'Temperatura', unit: '°C' },
-  { key: 'humidity', label: 'Humedad', unit: '%' },
-  { key: 'wind_speed', label: 'Viento', unit: 'm/s' },
+  { key: 'temperature', label: 'Temperatura', unit: '°C', scaleMax: 35 },
+  { key: 'humidity', label: 'Humedad', unit: '%', scaleMax: 100 },
+  { key: 'wind_speed', label: 'Viento', unit: 'm/s', scaleMax: 6 },
 ];
 
 /**

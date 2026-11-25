@@ -7,3 +7,6 @@
 export function slotColors(token) {
   return { A: token.colorPrimary, B: token.orange };
 }
+
+/** Fondos tenues de cada posición para los recuadros de valores de las tarjetas. */
+export const SLOT_TINTS = { A: '#F5F7FC', B: '#FCF6F2' };

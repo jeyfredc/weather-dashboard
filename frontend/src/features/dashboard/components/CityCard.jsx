@@ -1,14 +1,16 @@
-import { Badge, Card, Col, Row, Space, Statistic, Typography, theme } from 'antd';
-import { formatNumber, formatRelative, formatTime } from '../../../shared/format.js';
-import { slotColors } from '../../../shared/slotColors.js';
+import { Flex, Typography } from 'antd';
+import { formatNumber, formatTime } from '../../../shared/format.js';
+import { SLOT_TINTS } from '../../../shared/slotColors.js';
+import { HEADING_FONT, TONES } from '../../../shared/theme.js';
 import { METRICS } from '../metrics.js';
 import { CityErrorResult } from './CityErrorResult.jsx';
-import { CityNotice } from './CityNotice.jsx';
+import { Panel } from './Panel.jsx';
+import { SlotDot } from './SlotDot.jsx';
 import { SourceTag } from './SourceTag.jsx';
 
 /**
- * Tarjeta de una ciudad con su lectura actual, su origen y los avisos que correspondan.
- * Decide por `status`, `source` y `slot`, nunca por el nombre de la ciudad.
+ * Tarjeta de una ciudad: nombre con el punto de su posición, hora de lectura, origen y
+ * un recuadro por métrica. Decide por `status`, `source` y `slot`, nunca por el nombre.
  * @param {{
  *   result: import('../../../shared/types.js').CityResult,
  *   onRetry: () => void,
@@ -16,36 +18,56 @@ import { SourceTag } from './SourceTag.jsx';
  * }} props
  */
 export function CityCard({ result, onRetry, retrying }) {
-  const { token } = theme.useToken();
-  const color = slotColors(token)[result.slot];
+  const isFallback = result.source === 'db_fallback';
+  const tileBackground = isFallback ? TONES.warning.bg : SLOT_TINTS[result.slot];
 
   return (
-    <Card
-      title={<Badge color={color} text={result.city} />}
-      extra={result.status === 'ok' && <SourceTag source={result.source} />}
-      style={{ borderTop: `3px solid ${color}`, height: '100%' }}
-    >
+    <Panel label={result.city}>
+      <Flex align="center" gap={10} wrap>
+        <SlotDot slot={result.slot} size={12} />
+        <Typography.Title level={2} style={{ margin: 0, fontFamily: HEADING_FONT, fontSize: 22 }}>
+          {result.city}
+        </Typography.Title>
+        {result.status === 'ok' && (
+          <>
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+              lectura {formatTime(result.observed_at)}
+            </Typography.Text>
+            <span style={{ marginLeft: 'auto' }}>
+              <SourceTag source={result.source} observedAt={result.observed_at} />
+            </span>
+          </>
+        )}
+      </Flex>
       {result.status === 'error' ? (
         <CityErrorResult result={result} onRetry={onRetry} retrying={retrying} />
       ) : (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <CityNotice result={result} />
-          <Row gutter={16}>
-            {METRICS.map((metric) => (
-              <Col span={8} key={metric.key}>
-                <Statistic
-                  title={metric.label}
-                  value={formatNumber(result.current[metric.key])}
-                  suffix={metric.unit}
-                />
-              </Col>
-            ))}
-          </Row>
-          <Typography.Text type="secondary">
-            Lectura de las {formatTime(result.observed_at)} · {formatRelative(result.observed_at)}
-          </Typography.Text>
-        </Space>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+          {METRICS.map((metric) => (
+            <Flex
+              vertical
+              gap={4}
+              key={metric.key}
+              style={{ padding: 14, borderRadius: 10, background: tileBackground }}
+            >
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                {metric.label}
+              </Typography.Text>
+              <span
+                style={{
+                  fontFamily: HEADING_FONT,
+                  fontSize: 34,
+                  fontWeight: 600,
+                  lineHeight: '40px',
+                }}
+              >
+                {formatNumber(result.current[metric.key])}{' '}
+                <span style={{ fontSize: 18 }}>{metric.unit}</span>
+              </span>
+            </Flex>
+          ))}
+        </div>
       )}
-    </Card>
+    </Panel>
   );
 }

@@ -64,7 +64,7 @@ frontend/src/
     ├── dashboard/
     │   ├── api.js · queries.js
     │   ├── DashboardPage.jsx
-    │   └── components/       # CityPicker, CityCard, MobileComparison, SourceTag, FallbackBanner, FirstFetchNotice, CityErrorResult, TrendChart, CurrentBarsChart
+    │   └── components/       # CityPicker, CitySelect, SlotDot, Panel, CityCard, MobileComparison, SourceTag, CityNotice, FallbackBanner, FirstFetchNotice, CityErrorResult, ComparisonChart, TrendChart, CurrentBarsChart, DashboardSkeleton, TechFooter
     ├── history/
     │   ├── api.js · queries.js
     │   └── components/       # HistoryToolbar, HistoryTable, ExportCsvButton
@@ -108,20 +108,20 @@ De arriba abajo: `CityPicker` → dos `CityCard` → `ComparisonChart` → tabla
 - Botón de intercambio (`SwapOutlined`, `aria-label="Intercambiar ciudades"`) entre ambos → `swapCities()`.
 - Al cambiar o intercambiar: las tarjetas y el gráfico muestran `Skeleton`, la tabla conserva las filas previas atenuadas, el filtro de la tabla vuelve a "Ambas" y el CSV usa ya las ciudades nuevas. Todo eso sale de las query keys y de la acción del store; no hay `useEffect` que lo coordine.
 
-**`CityCard`** (una por `slot`): `Card` con borde/acento del color de su posición, `Statistic` (temperatura, humedad, viento), hora de la lectura (`observed_at`, relativa: "hace 25 min") y `SourceTag`:
+**`CityCard`** (una por `slot`): `Panel` blanco con el punto de color de su posición, nombre en Space Grotesk, "lectura 10:42", `SourceTag` a la derecha y un recuadro tintado por métrica (A `#F5F7FC`, B `#FCF6F2`, ámbar si es dato guardado). Los avisos de respaldo y primera consulta van **sobre las tarjetas**, uno por ciudad afectada (`CityNotice`):
 
 | `source` | `SourceTag` | Además |
 |---|---|---|
-| `cache` | `Tag` "En caché" | — |
-| `api` | `Tag color="green"` "En vivo" | — |
-| `first_fetch` | `Tag color="blue"` "Primera consulta" | `FirstFetchNotice`: `Alert type="info"` "Es la primera vez que consultamos esta ciudad; el histórico empieza hoy." |
-| `db_fallback` | `Tag color="warning"` "Dato guardado" | `FallbackBanner`: `Alert type="warning"` "OpenWeather no respondió; mostramos la última lectura guardada de Medellín (hoy 14:05)." |
+| `cache` | Pastilla gris "Cache Redis · TTL 10 min" | — |
+| `api` | Pastilla gris "API OpenWeather" | — |
+| `first_fetch` | Pastilla azul "API · primera consulta" | `FirstFetchNotice` sobre las tarjetas: "Cali se consultó por primera vez y quedó guardada en la base de datos. Su histórico empieza hoy 10:44: la serie se dibujará cuando haya más lecturas." |
+| `db_fallback` | Pastilla ámbar "BD · dato de ayer 21:10" | `FallbackBanner` sobre las tarjetas: "OpenWeather no respondió para Cartagena. Mostramos el último dato guardado (ayer 21:10). Reintentamos automáticamente cada minuto; la otra ciudad no se ve afectada." |
 
 Si la ciudad viene con `status: "error"`, su tarjeta muestra `CityErrorResult` (`Result status="warning"`, `error.detail`, "Código de referencia: WX-7F3A2C" con `Typography.Text copyable`, botón "Reintentar" → `refetch`). **La otra tarjeta se ve normal.** El banner y la etiqueta son por ciudad, nunca globales.
 
 **Gráficos** (HU-04), dos componentes Recharts:
-- `TrendChart`: serie de 24 h con `Segmented` de métrica (temperatura / humedad / viento). A en línea continua, **B en línea discontinua** (`strokeDasharray="6 3"`), además del color: se distinguen también sin color. El punto más reciente que llegó por WS se resalta (`activeDot`/`dot` mayor).
-- `CurrentBarsChart`: barras de la lectura actual de A y B, **una por métrica, cada una con su propia escala** (tres `BarChart` pequeños en fila, no un eje compartido entre °C, % y m/s).
+- `TrendChart` (Recharts): "Serie temporal · últimas 24 h" con `Segmented` de métrica, leyenda arriba con "Unidad: °C", eje X relativo ("−24 h … ahora"). A en línea continua, **B en línea discontinua** (`strokeDasharray="7 4"`), además del color. Solo el último punto de cada serie lleva círculo; el que llegó por WS se resaltará en la fase 5.
+- `CurrentBarsChart`: "Comparación entre ciudades · ahora", barras horizontales hechas con `div` (no Recharts: son dos valores por métrica), **una por métrica, cada una con su propia escala fija** (temperatura 0–35 °C, humedad 0–100 %, viento 0–6 m/s; se amplía si un valor la supera). Al lado de `TrendChart` en `>= lg`.
 - Ciudad en `db_fallback`: tramo sombreado (`ReferenceArea` color de aviso) desde `observed_at` hasta ahora, con la nota "sin datos desde 10:17".
 - Ciudad con una sola lectura (`first_fetch`): se dibuja el punto y la nota "Se necesitan al menos 2 lecturas para dibujar la serie; aparecerá sola cuando lleguen datos."
 - Ciudad en error: sin línea, y la leyenda lo indica.
@@ -169,7 +169,7 @@ Cada vista que consume datos resuelve todos, en este orden:
 | Error de una ciudad (`status: "error"`) | `CityErrorResult` en su tarjeta; la otra normal |
 | Vacío | `Empty` con texto del dominio: "No hay registros de Medellín en ese rango." |
 | Primera consulta | Tarjeta normal + `FirstFetchNotice` + serie de un punto con nota |
-| Fallback | Tarjeta normal + `SourceTag` "Dato guardado" + `FallbackBanner` |
+| Fallback | Tarjeta normal + `SourceTag` "BD · dato de …" + `FallbackBanner` |
 | Éxito | El contenido |
 
 Errores de mutaciones (export, enviar mensaje): `message.error(...)` vía `App.useApp()`, no `alert()`.
@@ -177,8 +177,8 @@ Errores de mutaciones (export, enviar mensaje): `message.error(...)` vía `App.u
 ## Responsive
 
 - `Grid.useBreakpoint()` para decidir layout; `Row`/`Col` con `xs={24} md={12}` para las dos tarjetas.
-- `< md` (HU-09): `CityPicker` en columna con el botón de intercambio girado (`SwapOutlined rotate={90}`); en lugar de dos tarjetas, **una fila por métrica con A y B en columnas** (`MobileComparison`); gráfico de 240 px; la tabla pasa a **lista de tarjetas** (`List` con paginación `simple`); AgentPanel a pantalla completa con `FloatButton` "Preguntar al agente".
-- `>= md`: tarjetas lado a lado, gráfico de 320 px, AgentPanel de 400 px.
+- `< md` (HU-09): `CityPicker` en **una fila** (A · intercambio · B, como el prototipo); en lugar de dos tarjetas, **una fila por métrica con A y B en columnas** y una fila "Origen" al pie (`MobileComparison`); gráfico de 190 px; la tabla pasa a **lista de tarjetas** (`List` con paginación `simple`); AgentPanel a pantalla completa con `FloatButton` "Preguntar al agente".
+- `>= md`: tarjetas lado a lado, gráfico de 240 px, AgentPanel de 400 px. Tema del prototipo en `shared/theme.js` (Inter + Space Grotesk, fondo `#F5F6F8`, bordes `#E3E6EB`, radios 8/12, botones primarios oscuros).
 - Prueba a 375 px y 1280 px antes de dar algo por terminado.
 
 ## Datos nuevos en tiempo real

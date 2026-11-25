@@ -1,6 +1,7 @@
 import { Select } from 'antd';
 import { useState } from 'react';
 import { isValidCityName, normalizeCity, sameCity } from '../../../shared/cities.js';
+import { SlotDot } from './SlotDot.jsx';
 
 // TRACKED_CITIES vive solo en el backend; aquí basta una lista corta de sugerencias.
 const CITY_SUGGESTIONS = ['Bogota', 'Medellin', 'Cali', 'Cartagena', 'Barranquilla', 'Bucaramanga'];
@@ -20,13 +21,14 @@ function foldForSearch(value) {
  * Selector de una ciudad con búsqueda y texto libre: lo escrito se ofrece como opción si es válido.
  * La ciudad elegida en el otro selector aparece deshabilitada.
  * @param {{
- *   label: string,
+ *   id: string,
+ *   slot: import('../../../shared/types.js').Slot,
  *   value: string,
  *   otherCity: string,
  *   onChange: (city: string) => void,
  * }} props
  */
-export function CitySelect({ label, value, otherCity, onChange }) {
+export function CitySelect({ id, slot, value, otherCity, onChange }) {
   const [search, setSearch] = useState('');
   const typed = search.trim();
 
@@ -39,8 +41,10 @@ export function CitySelect({ label, value, otherCity, onChange }) {
 
   return (
     <Select
+      id={id}
+      size="large"
       showSearch
-      aria-label={label}
+      prefix={<SlotDot slot={slot} />}
       value={value}
       searchValue={search}
       onSearch={setSearch}

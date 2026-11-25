@@ -1,8 +1,7 @@
-import { Flex, Segmented, Typography, theme } from 'antd';
+import { Flex, Grid, Segmented, Typography, theme } from 'antd';
 import { useState } from 'react';
 import {
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ReferenceArea,
@@ -11,23 +10,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { formatDateTime, formatTime } from '../../../shared/format.js';
+import { formatDateTime } from '../../../shared/format.js';
 import { slotColors } from '../../../shared/slotColors.js';
+import { TONES } from '../../../shared/theme.js';
 import { METRICS, formatMetric } from '../metrics.js';
+import { Panel } from './Panel.jsx';
 
 const HOUR_MS = 3_600_000;
-const TICK_COUNT = 5;
-
-/**
- * Marcas del eje X repartidas en la ventana. Con escala de tiempo, Recharts solo marca
- * los instantes con datos, y con una o dos lecturas el eje quedaría casi vacío.
- * @param {number} start
- * @param {number} end
- */
-function timeTicks(start, end) {
-  const step = (end - start) / (TICK_COUNT - 1);
-  return Array.from({ length: TICK_COUNT }, (_, index) => start + index * step);
-}
+const B_DASH = '7 4';
 
 /**
  * Une las series de A y B en filas `{ time, A, B }` ordenadas, que es lo que espera Recharts.
@@ -48,96 +38,195 @@ function buildTrendRows(results, metricKey) {
 }
 
 /**
+ * Marcas del eje X repartidas en la ventana. Con escala de tiempo, Recharts solo marca
+ * los instantes con datos, y con una o dos lecturas el eje quedaría casi vacío.
+ * @param {number} start
+ * @param {number} end
+ * @param {number} count
+ */
+function timeTicks(start, end, count) {
+  const step = (end - start) / (count - 1);
+  return Array.from({ length: count }, (_, index) => start + index * step);
+}
+
+/**
+ * Etiqueta relativa de una marca del eje: "−18 h" o "ahora".
+ * @param {number} time
+ * @param {number} end
+ */
+function relativeTick(time, end) {
+  const hoursAgo = Math.round((end - time) / HOUR_MS);
+  return hoursAgo === 0 ? 'ahora' : `−${hoursAgo} h`;
+}
+
+/**
+ * Nota bajo el gráfico: ciudades con menos de 2 lecturas y tramos sin datos por respaldo.
+ * @param {import('../../../shared/types.js').CityResult[]} results
+ */
+function chartNotes(results) {
+  return results.flatMap((result) => {
+    if (result.status !== 'ok') return [];
+    const notes = [];
+    if (result.series.length < 2) {
+      notes.push(
+        `${result.city} tiene ${result.series.length} lectura: la serie aparecerá con más datos.`,
+      );
+    }
+    if (result.source === 'db_fallback') {
+      notes.push(
+        `Tramo sombreado: sin lecturas nuevas de ${result.city} desde ${formatDateTime(result.observed_at)}.`,
+      );
+    }
+    return notes;
+  });
+}
+
+/**
  * Serie de las últimas horas de A y B para la métrica elegida.
- * B va en línea discontinua para distinguirla también sin color; una ciudad en respaldo
- * muestra sombreado el tramo sin datos nuevos.
+ * B va en línea discontinua para distinguirla también sin color; el punto final es la
+ * última lectura, y una ciudad en respaldo muestra sombreado el tramo sin datos nuevos.
  * @param {{
  *   results: import('../../../shared/types.js').CityResult[],
  *   generatedAt: string,
  *   hours: number,
- *   height: number,
  * }} props
  */
-export function TrendChart({ results, generatedAt, hours, height }) {
+export function TrendChart({ results, generatedAt, hours }) {
   const [metricKey, setMetricKey] = useState('temperature');
   const { token } = theme.useToken();
+  const isDesktop = Grid.useBreakpoint().md;
   const colors = slotColors(token);
   const metric = METRICS.find((item) => item.key === metricKey);
 
   const end = Date.parse(generatedAt);
   const start = end - hours * HOUR_MS;
   const rows = buildTrendRows(results, metricKey);
-  const fallbackCities = results.filter((result) => result.source === 'db_fallback');
-  const sparseCities = results.filter(
-    (result) => result.status === 'ok' && result.series.length < 2,
+  const lastRowIndex = Object.fromEntries(
+    results.map((result) => [result.slot, rows.findLastIndex((row) => result.slot in row)]),
+  );
+  const notes = chartNotes(results);
+
+  const metricSelector = (
+    <Segmented
+      value={metricKey}
+      onChange={setMetricKey}
+      block={!isDesktop}
+      options={METRICS.map((item) => ({
+        value: item.key,
+        label: <span style={{ fontSize: isDesktop ? 14 : 13 }}>{item.label}</span>,
+      }))}
+      style={isDesktop ? { marginLeft: 'auto' } : { width: '100%' }}
+    />
+  );
+
+  const legend = (
+    <Flex gap={16} wrap style={{ fontSize: isDesktop ? 13 : 12 }}>
+      {results.map((result) => (
+        <Flex align="center" gap={6} key={result.slot}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 14,
+              borderTop: `3px ${result.slot === 'B' ? 'dashed' : 'solid'} ${colors[result.slot]}`,
+            }}
+          />
+          {result.city}
+          {result.status === 'error' && ' · sin datos'}
+          {!isDesktop && result.slot === 'B' && result.status === 'ok' && ' (discontinua)'}
+        </Flex>
+      ))}
+      <Typography.Text type="secondary" style={{ marginLeft: 'auto', fontSize: 'inherit' }}>
+        Unidad: {metric.unit}
+      </Typography.Text>
+    </Flex>
   );
 
   return (
-    <Flex vertical gap="small">
-      <Flex justify="space-between" align="center" wrap gap="small">
-        <Typography.Text strong>Últimas {hours} h</Typography.Text>
-        <Segmented
-          size="small"
-          value={metricKey}
-          onChange={setMetricKey}
-          options={METRICS.map((item) => ({ value: item.key, label: item.label }))}
-        />
-      </Flex>
-      <ResponsiveContainer width="100%" height={height}>
-        <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+    <Panel
+      title={isDesktop ? `Serie temporal · últimas ${hours} h` : `Serie temporal · ${hours} h`}
+      extra={isDesktop && metricSelector}
+    >
+      {!isDesktop && metricSelector}
+      {isDesktop && legend}
+      <ResponsiveContainer width="100%" height={isDesktop ? 240 : 190}>
+        <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke={token.colorBorderSecondary} />
           <XAxis
             dataKey="time"
             type="number"
             scale="time"
             domain={[start, end]}
-            ticks={timeTicks(start, end)}
-            tickFormatter={formatTime}
-            fontSize={12}
+            ticks={timeTicks(start, end, isDesktop ? 5 : 3)}
+            tickFormatter={(time) => relativeTick(time, end)}
+            stroke={token.colorBorder}
+            tick={{ fill: token.colorTextSecondary, fontSize: 11 }}
           />
-          <YAxis domain={['auto', 'auto']} unit={` ${metric.unit}`} width={64} fontSize={12} />
+          <YAxis
+            domain={['auto', 'auto']}
+            tickCount={3}
+            width={40}
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: token.colorTextSecondary, fontSize: 11 }}
+          />
           <Tooltip
-            labelFormatter={(time) => formatDateTime(new Date(time).toISOString())}
+            labelFormatter={(time) => `${formatDateTime(new Date(time).toISOString())}`}
             formatter={(value) => formatMetric(value, metric)}
           />
-          <Legend />
-          {fallbackCities.map((result) => (
-            <ReferenceArea
-              key={result.slot}
-              x1={Math.max(Date.parse(result.observed_at), start)}
-              x2={end}
-              fill={token.colorWarning}
-              fillOpacity={0.12}
-              label={{
-                value: `sin datos desde ${formatTime(result.observed_at)}`,
-                position: 'insideTopRight',
-                fontSize: 12,
-                fill: token.colorWarningText,
-              }}
-            />
-          ))}
+          {results
+            .filter((result) => result.source === 'db_fallback')
+            .map((result) => (
+              <ReferenceArea
+                key={result.slot}
+                x1={Math.max(Date.parse(result.observed_at), start)}
+                x2={end}
+                fill={TONES.warning.bg}
+                fillOpacity={1}
+                label={{ value: 'sin datos', fontSize: 11, fill: TONES.warning.text }}
+              />
+            ))}
           {results.map((result) => (
             <Line
               key={result.slot}
               dataKey={result.slot}
-              name={result.status === 'ok' ? result.city : `${result.city} · sin datos`}
+              name={result.city}
               stroke={colors[result.slot]}
-              strokeWidth={2}
-              strokeDasharray={result.slot === 'B' ? '6 3' : undefined}
-              dot={{ r: 3, fill: colors[result.slot] }}
-              legendType="plainline"
+              strokeWidth={2.5}
+              strokeDasharray={result.slot === 'B' ? B_DASH : undefined}
+              dot={({ key, cx, cy, index }) =>
+                index === lastRowIndex[result.slot] ? (
+                  <circle key={key} cx={cx} cy={cy} r={5} fill={colors[result.slot]} />
+                ) : (
+                  <g key={key} />
+                )
+              }
+              activeDot={{ r: 5 }}
               connectNulls
               isAnimationActive={false}
             />
           ))}
         </LineChart>
       </ResponsiveContainer>
-      {sparseCities.map((result) => (
-        <Typography.Text type="secondary" key={result.slot}>
-          {result.city}: se necesitan al menos 2 lecturas para dibujar la serie; aparecerá sola
-          cuando lleguen datos.
+      {notes.length > 0 && (
+        <Typography.Paragraph
+          style={{
+            margin: 0,
+            padding: '8px 10px',
+            borderRadius: token.borderRadius,
+            background: token.colorBgLayout,
+            fontSize: isDesktop ? 13 : 12,
+          }}
+        >
+          {notes.join(' ')}
+        </Typography.Paragraph>
+      )}
+      {!isDesktop && legend}
+      {isDesktop && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          El punto final es la última lectura. La ciudad B va en línea discontinua para distinguirla
+          sin depender del color.
         </Typography.Text>
-      ))}
-    </Flex>
+      )}
+    </Panel>
   );
 }

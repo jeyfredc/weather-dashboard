@@ -93,10 +93,10 @@ normal. Responde 200 siempre que los parámetros sean válidos; el error va dent
 
 | `source` | Significado | Qué muestra la UI |
 |---|---|---|
-| `cache` | Lectura vigente en Redis | Etiqueta "En caché" |
-| `api` | Recién traída de OpenWeather | Etiqueta "En vivo" |
-| `first_fetch` | Primera lectura de una ciudad sin histórico | Etiqueta "Primera consulta" + aviso "el histórico empieza hoy" + serie de un punto |
-| `db_fallback` | OpenWeather falló; última lectura en BD de esa ciudad | Etiqueta "Dato guardado" + `Alert` de respaldo con la hora de la lectura |
+| `cache` | Lectura vigente en Redis | Etiqueta "Cache Redis · TTL 10 min" |
+| `api` | Recién traída de OpenWeather | Etiqueta "API OpenWeather" |
+| `first_fetch` | Primera lectura de una ciudad sin histórico | Etiqueta "API · primera consulta" + aviso "su histórico empieza hoy" + serie de un punto |
+| `db_fallback` | OpenWeather falló; última lectura en BD de esa ciudad | Etiqueta "BD · dato de ayer 21:10" (hora de la lectura) + aviso de respaldo con esa hora |
 
 `observed_at` es la hora de la medición (no la de la petición). `reference` es un código corto
 que también aparece en el log del servidor, para cruzar el error que vio el usuario con su traza.

@@ -1,8 +1,6 @@
 import dayjs from 'dayjs';
 import 'dayjs/locale/es';
-import relativeTime from 'dayjs/plugin/relativeTime';
 
-dayjs.extend(relativeTime);
 dayjs.locale('es');
 
 const decimalFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 1 });
@@ -32,12 +30,4 @@ export function formatDateTime(value) {
   if (date.isSame(dayjs(), 'day')) return `hoy ${date.format('HH:mm')}`;
   if (date.isSame(dayjs().subtract(1, 'day'), 'day')) return `ayer ${date.format('HH:mm')}`;
   return date.format('D MMM HH:mm');
-}
-
-/**
- * Tiempo transcurrido: "hace 25 minutos".
- * @param {string} value ISO 8601.
- */
-export function formatRelative(value) {
-  return dayjs(value).fromNow();
 }
