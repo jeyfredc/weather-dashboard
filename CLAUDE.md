@@ -14,7 +14,7 @@ features que nadie pidió (auth, i18n, temas, roles, microservicios, GraphQL, SS
 
 Orden de trabajo:
 
-1. `docker compose up` levanta db, redis, backend y frontend sin pasos manuales (migraciones + seed + healthchecks), incluso sin claves.
+1. `docker compose up` levanta db, redis, backend y frontend sin pasos manuales (migraciones + healthchecks), incluso sin claves.
 2. Modelo `WeatherData` + cliente OpenWeather + cache Redis + resolución por ciudad con fallback a BD.
 3. Endpoints `/api/weather/`, `/api/dashboard-data/`, `/api/weather/export/`.
 4. WebSocket que emite al insertar `WeatherData`.
@@ -34,9 +34,9 @@ Si algo del enunciado es ambiguo, elige la opción más simple, déjala anotada 
 .
 ├── backend/                 # Django + DRF + Channels (ASGI)
 │   ├── config/              # settings, urls, asgi, celery
-│   ├── weather/             # dominio clima: modelos, servicios, API, WebSocket, seed
+│   ├── weather/             # dominio clima: modelos, servicios, API, WebSocket
 │   ├── agent/               # bonus: conversaciones, runs, tools, LiteLLM, eval set
-│   ├── entrypoint.sh        # migrate → seed → daphne
+│   ├── entrypoint.sh        # migrate → daphne
 │   └── requirements.txt
 ├── frontend/                # React + Vite + Ant Design + Zustand + React Query
 │   └── src/
@@ -122,7 +122,6 @@ docker compose up --build                 # todo el stack
 docker compose --profile celery up        # además worker + beat de refresco (opcional)
 docker compose exec backend python manage.py test
 docker compose exec backend python manage.py makemigrations weather agent
-docker compose exec backend python manage.py seed_weather --if-empty   # lo corre el entrypoint; manual solo para resembrar
 docker compose exec backend python manage.py run_agent_eval            # eval set del agente (necesita LLM configurado)
 docker compose exec frontend npm run lint
 ```
@@ -131,9 +130,9 @@ Puertos: frontend `5173`, backend `8000`, postgres `5432`, redis `6379`.
 
 Reglas del `docker-compose.yml`:
 - `db` y `redis` con `healthcheck`; `backend` usa `depends_on: condition: service_healthy`.
-- El backend arranca con `entrypoint.sh`: `migrate` → `seed_weather --if-empty` (si `SEED_DEMO_DATA=1`) → `daphne`.
+- El backend arranca con `entrypoint.sh`: `migrate` → `daphne`. No hay datos sembrados: todo dato viene de OpenWeather.
 - `backend` y `frontend` también tienen `healthcheck` (`/api/health/` y la raíz de Vite).
-- El stack arranca **sin claves**: sin `OPENWEATHER_API_KEY` las ciudades sembradas salen como `db_fallback` y las demás como error seguro; sin key del LLM el agente responde 503 `llm_no_configurado`. Nada se cae.
+- El stack arranca **sin claves**: sin `OPENWEATHER_API_KEY` las ciudades con lecturas guardadas salen como `db_fallback` y las demás como error seguro con `reference`; sin key del LLM el agente responde 503 `llm_no_configurado`. Nada se cae.
 - `env_file: .env` con `required: false`, para que arranque aunque no se haya copiado `.env.example`; los valores por defecto viven en `settings.py`.
 - Imágenes con versión fija (`postgres:16-alpine`, `redis:7-alpine`, `python:3.12-slim`, `node:20-alpine`).
 - Volumen nombrado para los datos de Postgres. Nada de rutas absolutas del equipo de nadie.
@@ -163,8 +162,7 @@ OPENWEATHER_API_KEY=
 OPENWEATHER_TIMEOUT_SECONDS=5
 OPENWEATHER_MAX_RETRIES=2
 WEATHER_CACHE_TTL_SECONDS=600
-TRACKED_CITIES=Cali,Medellin          # ciudades que siembra el seed y refresca Celery; la UI acepta cualquiera
-SEED_DEMO_DATA=1                      # siembra 7 días sintéticos de TRACKED_CITIES si la BD está vacía
+TRACKED_CITIES=Bogota,Medellin        # ciudades que refresca Celery (opcional); la UI acepta cualquiera
 
 # Agente (bonus)
 LLM_MODEL=gpt-4o-mini
@@ -244,7 +242,9 @@ Un cambio está terminado cuando:
 - `docs/progreso.md` está actualizado (flujo de trabajo por fases y manejo del contexto en `docs/DESARROLLO.md`).
 
 Al empezar una sesión, lee `docs/progreso.md` antes de proponer nada. Los requisitos funcionales
-están en `docs/historias-usuario.md` y `docs/user-flow.md`; si contradicen a `CLAUDE.md`, pregunta.
+están en `docs/historias-usuario.md` (HU-01…HU-21) y `docs/user-flow.md`; los textos, estados y
+detalles visuales de cada pantalla, en `docs/prototipo-estados.md` (copia en texto del prototipo de
+Claude Design). Si contradicen a `CLAUDE.md`, pregunta. Cita la HU en el plan de cada fase.
 
 ## 9. Git
 
@@ -256,7 +256,7 @@ están en `docs/historias-usuario.md` y `docs/user-flow.md`; si contradicen a `C
 Checklist de entrega. Cada punto se verifica a mano antes de dar el proyecto por cerrado.
 
 **Arranque**
-- [ ] `docker compose up --build` desde cero: migraciones, seed y healthchecks sin intervención.
+- [ ] `docker compose up --build` desde cero: migraciones y healthchecks sin intervención.
 - [ ] Arranca sin `OPENWEATHER_API_KEY` ni key del LLM: el dashboard muestra `db_fallback` o errores seguros con `reference`, y el agente un 503 legible.
 - [ ] LiteLLM con el modelo tomado de `LLM_MODEL`; cambiar de proveedor solo toca `.env`.
 
@@ -267,14 +267,15 @@ Checklist de entrega. Cada punto se verifica a mano antes de dar el proyecto por
 4. Cache: claves y TTL de cada una, y por qué.
 5. Diseño del agente: tools, validación, evidencia, abstención, persistencia de runs, resultado del eval set.
 6. Decisiones y alternativas descartadas.
-7. Limitaciones conocidas (cuota gratuita de OpenWeather, datos sembrados sintéticos, agente sin streaming…).
+7. Limitaciones conocidas (cuota gratuita de OpenWeather, histórico que solo crece con consultas reales, agente sin streaming…).
 8. Tiempo invertido, aproximado por bloque.
 9. Harness de IA: qué herramientas se usaron (Claude Code, estas skills y rules), para qué y qué se revisó a mano.
 
-**Video**: guion de ~5 min en `docs/guion-video.md`:
-arranque con `docker compose up` → comparar dos ciudades libres e intercambiarlas → `first_fetch` con una ciudad nueva →
-invalidar la key de OpenWeather y mostrar `db_fallback` por ciudad → dato nuevo por WebSocket → histórico y CSV →
-agente: pregunta con evidencia y pregunta sin datos (abstención) → recorrido rápido del código y los tests.
+**Video** (HU-20): guion de 10–15 min en `docs/guion-video.md`, sin mostrar secretos en pantalla:
+arranque con `docker compose up` → Bogotá vs Medellín (primera consulta de ambas) → cambiar a Cali →
+Cartagena en fallback → dato nuevo por WebSocket → histórico y CSV → agente: pregunta con evidencia,
+caso sin datos (Cali en un rango pasado) y tools usadas → recorrido del código y los tests.
+Cómo provocar el fallback de una sola ciudad: `docs/prototipo-estados.md › Datos de la demo`.
 
 **Calidad**
 - [ ] Tests de API (`weather/tests/`) y de tools/runner del agente (`agent/tests/`) pasando.

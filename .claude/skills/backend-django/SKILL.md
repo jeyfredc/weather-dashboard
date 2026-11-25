@@ -37,11 +37,10 @@ backend/
 │   ├── consumers.py       # WeatherConsumer (solo emite)
 │   ├── realtime.py        # broadcast_weather_created()
 │   ├── tasks.py           # refresh_tracked_cities (Celery, opcional)
-│   ├── management/commands/seed_weather.py
 │   ├── urls.py
 │   └── tests/
 ├── agent/                 # ver agente.md
-└── entrypoint.sh          # migrate → seed_weather --if-empty → daphne
+└── entrypoint.sh          # migrate → daphne
 ```
 
 Reglas de capas:
@@ -146,7 +145,7 @@ y número de intento. **Nunca** la URL completa ni `appid`.
 
 ## Endpoints
 
-Todos bajo `/api/`, `PageNumberPagination` con `page_size=20`, `max_page_size=100`.
+Todos bajo `/api/`, `PageNumberPagination` con `page_size=10` (como el prototipo), `max_page_size=100`.
 
 **`GET /api/weather/`** — `ListAPIView`. Filtros validados por `WeatherQuerySerializer`: `cities` (1 o 2 nombres, normalizados), `date_from`, `date_to`. `filter(city__in=cities)` sobre el índice, ordenado por `-timestamp`. Sin llamadas a OpenWeather.
 
@@ -158,11 +157,10 @@ Optimización que se espera ver: `summary` con **un** `aggregate(Avg, Min, Max, 
 
 **`GET /api/health/`** — `{"status": "ok"}` si responden BD y Redis; lo usa el healthcheck de compose.
 
-## Migraciones y seed
+## Migraciones y datos
 
-- `entrypoint.sh`: `python manage.py migrate --noinput`, luego `seed_weather --if-empty` si `SEED_DEMO_DATA=1`, luego `daphne -b 0.0.0.0 -p 8000 config.asgi:application`. `set -e` y nada más.
-- `seed_weather`: 7 días de lecturas horarias **sintéticas** para `TRACKED_CITIES` (curva diaria simple + ruido con semilla fija, para que el eval del agente sea reproducible). `--if-empty` no hace nada si ya hay filas. Usa `bulk_create` y **no** emite eventos WS.
-- El README dice que esos datos son sintéticos; el agente y la UI los tratan como cualquier otra fila.
+- `entrypoint.sh`: `python manage.py migrate --noinput`, luego `daphne -b 0.0.0.0 -p 8000 config.asgi:application`. `set -e` y nada más.
+- **No hay seed ni datos sintéticos**: toda fila de `WeatherData` viene de OpenWeather. El histórico de una ciudad empieza con su primera consulta (`first_fetch`) y crece con cada lectura nueva (al expirar la cache o con Celery).
 
 ## Celery (opcional)
 
@@ -177,14 +175,14 @@ resolver con `api`/`first_fetch`), y eso basta para que el WebSocket emita.
 Nunca llames a la API real en tests. Mínimo:
 
 1. `/api/weather/` pagina y filtra por una o dos ciudades y rango; rechaza `date_from > date_to` con 400.
-2. `/api/dashboard-data/` exige 2 ciudades distintas; devuelve `summary` correcto con datos sembrados y `slot` en orden.
+2. `/api/dashboard-data/` exige 2 ciudades distintas; devuelve `summary` correcto con filas creadas en el test y `slot` en orden.
 3. Segunda resolución de la misma ciudad no toca OpenWeather → `source="cache"`.
 4. Ciudad sin filas previas → `source="first_fetch"`, `summary.count == 1`.
 5. OpenWeather caído + fila en BD → esa ciudad `db_fallback` con `observed_at` de la fila; respuesta 200.
 6. Una ciudad cae sin filas y la otra resuelve bien → A `status="ok"`, B `status="error"` con `reference`.
 7. Sin `OPENWEATHER_API_KEY` → no hay petición HTTP (mock que falla si se llama) y se usa `db_fallback`.
 8. Export devuelve `text/csv` con cabecera y filas de las dos ciudades.
-9. `record_weather` emite el evento (mock de `broadcast_weather_created` + `captureOnCommitCallbacks`); `seed_weather` no.
+9. `record_weather` emite el evento (mock de `broadcast_weather_created` + `captureOnCommitCallbacks`) solo si la fila es nueva.
 10. Agente: ver [agente.md](agente.md#tests).
 
 Nombres de test que describan el comportamiento: `test_dashboard_uses_db_row_when_provider_fails`.

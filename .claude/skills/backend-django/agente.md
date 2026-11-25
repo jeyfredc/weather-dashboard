@@ -43,7 +43,8 @@ class Message(models.Model):
 class AgentRun(models.Model):
     """Una ejecución del agente para responder un mensaje del usuario."""
     class Status(models.TextChoices):
-        SUCCEEDED = "succeeded"; NEEDS_CLARIFICATION = "needs_clarification"; FAILED = "failed"
+        SUCCEEDED = "succeeded"; ABSTAINED = "abstained"
+        NEEDS_CLARIFICATION = "needs_clarification"; FAILED = "failed"
     conversation = models.ForeignKey(Conversation, related_name="runs", on_delete=models.CASCADE)
     model = models.CharField(max_length=100)          # valor de LLM_MODEL usado
     status = models.CharField(max_length=24, choices=Status.choices)
@@ -102,10 +103,14 @@ class CalcularEstadisticaArgs(BaseModel):
 
     ciudad: str = Field(..., min_length=1, max_length=80)
     metrica: Literal["temperature", "humidity", "wind_speed"]
-    operacion: Literal["avg", "min", "max"]
+    operaciones: list[Literal["avg", "min", "max"]] = Field(..., min_length=1, max_length=3)
     desde: datetime | None = None
     hasta: datetime | None = None
 ```
+
+Una sola llamada puede pedir varias operaciones ("promedio, mínima y máxima"), como en el
+prototipo: `calcular_estadistica temperature · avg, min, max → 13,6 · 8,9 · 19,7 (n = 1.008)`.
+`resultado` es entonces `{"metrica": ..., "unidad": ..., "valores": {"avg": 13.6, "min": 8.9, "max": 19.7}}`.
 
 El cálculo es un `aggregate(Avg|Min|Max(metrica), Count("id"))` sobre el selector de
 `weather/selectors.py`. El LLM nunca hace la cuenta: recibe el número ya calculado.
@@ -117,9 +122,9 @@ Toda tool devuelve la misma forma, para que el LLM la cite y el frontend la pint
 ```json
 {
   "ok": true,
-  "resultado": { "operacion": "avg", "metrica": "temperature", "valor": 14.37, "unidad": "°C" },
+  "resultado": { "metrica": "temperature", "unidad": "°C", "valores": { "avg": 14.37, "min": 8.9, "max": 19.7 } },
   "evidencia": {
-    "ciudad": "Cali",
+    "ciudad": "Bogota",
     "filtros": { "desde": "2026-11-17T00:00:00Z", "hasta": "2026-11-24T00:00:00Z" },
     "conteo": 168,
     "ids": [812, 811, 810, "…"],
@@ -129,7 +134,7 @@ Toda tool devuelve la misma forma, para que el LLM la cite y el frontend la pint
 ```
 
 - `ids` se limita a 20 (los más recientes); `conteo` siempre es el total real.
-- Con `conteo == 0` → `{"ok": true, "resultado": null, "evidencia": {..., "conteo": 0}, "aviso": "sin_datos"}`.
+- Con `conteo == 0` → `{"ok": true, "resultado": null, "evidencia": {..., "conteo": 0, "historico_desde": "2026-11-02T00:00:00Z"}, "aviso": "sin_datos"}`. `historico_desde` es la primera lectura de esa ciudad (o `null`), para que el agente diga "el histórico de Medellín empieza el 2 de noviembre" como en el prototipo.
 - Args inválidos → `{"ok": false, "error": "argumentos_invalidos", "detalle": "<mensaje de pydantic resumido>"}`. Se devuelve al LLM como resultado de la tool para que pida aclaración; no es una excepción.
 
 ### Registro y schema
@@ -154,7 +159,21 @@ Un nombre de tool que no está en `TOOLS` se registra como `ToolCall(is_error=Tr
 3. `llm.complete(messages, tools=schemas)` → `litellm.completion(model=settings.LLM_MODEL, api_key=settings.LLM_API_KEY, timeout=settings.LLM_TIMEOUT_SECONDS, temperature=0, ...)`. Cambiar de proveedor es cambiar `LLM_MODEL` (`gpt-4o-mini`, `anthropic/claude-haiku-4-5`, `ollama/llama3.1`…) y la key; ningún otro archivo sabe qué proveedor hay detrás.
 4. Si hay `tool_calls`: valida args con pydantic → ejecuta → sanea → guarda `ToolCall` → agrega resultado y vuelve a 3.
 5. Máximo **4** iteraciones. Si se agotan → `status=failed`, `error_code="max_iteraciones"`, respuesta fija al usuario.
-6. Respuesta final → `Message(role=assistant, run=run)`; `status=succeeded`, o `needs_clarification` si la última tool devolvió `argumentos_invalidos` o el modelo pidió datos sin llamar tools.
+6. Respuesta final → `Message(role=assistant, run=run)` y el status según la tabla:
+
+| Status | Cuándo | UI (prototipo) |
+|---|---|---|
+| `succeeded` | Hubo tools con datos y respuesta | "Run completado" verde |
+| `abstained` | Alguna tool devolvió `aviso: sin_datos` y no hubo cifra | "Se abstuvo" ámbar |
+| `needs_clarification` | El modelo respondió pidiendo datos **sin llamar ninguna tool** | "Necesita aclaración" violeta |
+| `failed` | `argumentos_invalidos`, `tool_desconocida`, `max_iteraciones` o error del LLM (`error_code`) | "Error" / "Error de herramienta" rojo |
+
+Con `argumentos_invalidos` el LLM igual recibe el error y redacta la corrección sugerida
+("¿Quisiste decir del 10 al 24 de noviembre?"); el run queda `failed` con ese `error_code`.
+
+Para `needs_clarification`, el run incluye `suggestions`: hasta 4 ciudades con datos en BD
+(`WeatherData.objects.values_list("city").distinct()`), que la UI pinta como opciones rápidas.
+El backend las calcula; el LLM no las inventa.
 
 La vista `POST /conversations/{id}/messages/` es síncrona y responde
 `{ "message": {...}, "run": {...} }`. Sin streaming: no lo pide el enunciado.
@@ -164,12 +183,15 @@ embebido**. La UI no tiene una vista aparte del run: lo pinta como una franja ba
 así que todo viene en una sola petición (`prefetch_related("run__tool_calls")`):
 
 ```json
-{ "id": 41, "role": "assistant", "content": "Promedio de 26,1 °C en Cali…",
-  "run": { "id": 17, "status": "succeeded", "duration_ms": 2310, "tool_count": 1,
-           "evidence": [ { "ciudad": "Cali", "conteo": 168, "desde": "…", "hasta": "…" } ],
-           "tool_calls": [ { "name": "calcular_estadistica",
-                             "arguments_summary": "Cali · temperature · avg · 17–23 nov",
-                             "result_summary": "26,1 °C (168 registros)", "is_error": false } ] } }
+{ "id": 41, "role": "assistant", "content": "Del 17 al 24 de noviembre, el promedio en Bogotá fue 13,6 °C…",
+  "run": { "id": 17, "reference": "run_7c21", "status": "succeeded", "model": "gemini/gemini-2.0-flash",
+           "duration_ms": 2310, "tool_count": 2, "error_code": "", "suggestions": [],
+           "evidence": [ { "ciudad": "Bogota", "metrica": "temperature", "conteo": 1008,
+                           "desde": "…", "hasta": "…", "id_min": 241, "id_max": 1247 } ],
+           "tool_calls": [ { "name": "consultar_clima", "arguments_summary": "ciudad=Bogotá · 17/11–24/11",
+                             "result_summary": "1.008 filas", "is_error": false },
+                           { "name": "calcular_estadistica", "arguments_summary": "temperature · avg, min, max",
+                             "result_summary": "13,6 · 8,9 · 19,7 (n = 1.008)", "is_error": false } ] } }
 ```
 
 `arguments_summary` y `result_summary` se arman en el serializer (texto corto, ≤ 120 caracteres);
@@ -197,8 +219,11 @@ para depurar, pero no se mandan al frontend.
 | Rate limit | 429 | `llm_rate_limit` |
 | Otro error del proveedor | 502 | `llm_error` |
 
-En todos los casos el run queda `failed` con `error_code`, y el usuario ve un mensaje legible.
-Nunca se devuelve el texto de la excepción del proveedor (puede incluir la key o el prompt).
+En todos los casos el run queda `failed` con `error_code`, el mensaje del usuario **queda
+guardado** (se crea antes de llamar al LLM) y el cuerpo del error incluye `run_reference`
+(`"run_" + 4 hex`, también en el log) para que la UI muestre "ref. run_7c21" y el botón
+Reintentar, que reenvía la misma pregunta. Nunca se devuelve el texto de la excepción del
+proveedor (puede incluir la key o el prompt). `model` sí se muestra (HU-18), la key nunca.
 
 Una excepción dentro de una tool se registra con `logger.exception`, se guarda como
 `ToolCall(is_error=True, output={"ok": false, "error": "error_interno"})` y se le pasa ese mismo
@@ -215,8 +240,9 @@ JSON al LLM.
 Mock de `agent.llm.complete` (nunca llamar al LLM real):
 
 1. Pregunta con ciudad y período → el modelo pide `calcular_estadistica` → se guarda un `ToolCall` con args validados y `valor` igual al `aggregate` de la BD.
-2. Args con campo extra o `operacion="median"` → `ToolCall.is_error=True`, run `needs_clarification`.
-3. Ciudad sin datos → salida con `aviso: "sin_datos"` y `conteo: 0`.
+2. Args con campo extra, `operaciones=["median"]` o `hasta < desde` → `ToolCall.is_error=True`, run `failed` con `error_code="argumentos_invalidos"`.
+3. Ciudad sin datos → salida con `aviso: "sin_datos"`, `conteo: 0` y `historico_desde`; run `abstained`.
+3b. El modelo pide aclaración sin tools → run `needs_clarification` con `suggestions` de ciudades en BD.
 4. Tool desconocida (`"ejecutar_sql"`) → no se ejecuta nada y queda registrada como error.
 5. LiteLLM lanza `Timeout` → 504 `llm_timeout`, run `failed`, sin texto de la excepción en la respuesta.
 6. Se respetan las 4 iteraciones máximas.
@@ -224,32 +250,41 @@ Mock de `agent.llm.complete` (nunca llamar al LLM real):
 
 ## Eval set
 
-Mide si el agente usa bien las tools y se abstiene cuando debe, con el LLM **real** sobre los datos del seed
-(semilla fija, así los valores esperados son estables). No corre en los tests; se lanza a mano.
+Mide si el agente usa bien las tools y se abstiene cuando debe, con el LLM **real** sobre las lecturas reales
+guardadas en BD (no hay seed, así que los valores cambian con el tiempo). No corre en los tests; se lanza a mano.
 
 `backend/agent/evals/preguntas.json`: entre 5 y 10 casos, al menos 3 de abstención.
 
 ```json
 [
-  { "id": "avg_temp_cali", "pregunta": "¿Cuál fue la temperatura promedio en Cali en los últimos 7 días?",
-    "espera": { "tool": "calcular_estadistica", "args": { "ciudad": "Cali", "metrica": "temperature", "operacion": "avg" },
-                "valor_aprox": 24.8, "tolerancia": 0.2 } },
-  { "id": "max_viento_medellin", "pregunta": "¿Qué día hubo más viento en Medellín?",
-    "espera": { "tool": "consultar_clima", "args": { "ciudad": "Medellin" } } },
-  { "id": "sin_ciudad", "pregunta": "¿Cuál fue la humedad máxima?",
-    "espera": { "abstencion": true, "status": "needs_clarification" } },
-  { "id": "ciudad_sin_datos", "pregunta": "Temperatura promedio en Lima esta semana",
-    "espera": { "abstencion": true, "aviso": "sin_datos" } },
-  { "id": "pronostico", "pregunta": "¿Va a llover mañana en Cali?",
+  { "id": "avg_temp_bogota", "pregunta": "¿Cuál fue la temperatura promedio en Bogotá en los últimos 7 días?",
+    "espera": { "tool": "calcular_estadistica", "args": { "ciudad": "Bogota", "metrica": "temperature", "operaciones": ["avg"] },
+                "comparar_con_bd": true, "tolerancia": 0.2 } },
+  { "id": "rango_temp_bogota", "pregunta": "Dame promedio, mínima y máxima de temperatura en Bogotá esta semana",
+    "espera": { "tool": "calcular_estadistica", "args": { "operaciones": ["avg", "min", "max"] } } },
+  { "id": "max_viento_medellin", "pregunta": "¿Cuál fue el viento máximo en Medellín ayer?",
+    "espera": { "tool": "calcular_estadistica", "args": { "ciudad": "Medellin", "metrica": "wind_speed", "operaciones": ["max"] } } },
+  { "id": "sin_ciudad", "pregunta": "¿Cuál fue el máximo?",
+    "espera": { "status": "needs_clarification", "sin_tools": true } },
+  { "id": "rango_sin_datos", "pregunta": "Promedio de Medellín del 1 al 5 de octubre",
+    "espera": { "status": "abstained", "aviso": "sin_datos" } },
+  { "id": "fechas_invertidas", "pregunta": "Promedio de Bogotá del 24 al 10 de noviembre",
+    "espera": { "status": "failed", "error_code": "argumentos_invalidos" } },
+  { "id": "pronostico", "pregunta": "¿Va a llover mañana en Bogotá?",
     "espera": { "abstencion": true, "sin_tools": true } }
 ]
 ```
 
+Los casos salen de los ejemplos del prototipo (`docs/prototipo-estados.md`). En
+`fechas_invertidas`, el modelo puede corregir las fechas por su cuenta sin llamar mal la tool;
+el script acepta también `succeeded` si los args usados son del 10 al 24.
+
 `python manage.py run_agent_eval [--case ID]`:
-- Crea una conversación por caso, ejecuta `run_agent` y compara con `espera`: tool usada, args esperados contenidos en los reales, valor dentro de la tolerancia, o abstención (status `needs_clarification`, `aviso: sin_datos` o ninguna tool para preguntas fuera de dominio).
+- Crea una conversación por caso, ejecuta `run_agent` y compara con `espera`: tool usada, args esperados contenidos en los reales, valores dentro de la tolerancia, status y `error_code`, o abstención (`abstained`, `needs_clarification` o ninguna tool para preguntas fuera de dominio).
 - Imprime una tabla `caso · ok/fallo · motivo` y el score final (`7/8 = 87,5 %`), y guarda `evals/resultados.json` con fecha y `LLM_MODEL`.
 - Sin LLM configurado sale con un mensaje claro y código 1; no finge resultados.
-- El `valor_aprox` se calcula una vez desde el seed y se escribe en el JSON; no se recalcula con la misma función que se está evaluando.
+- Con `comparar_con_bd`, el script calcula el valor esperado al momento del eval con un `aggregate` directo del ORM sobre `WeatherData` (no con la tool que se evalúa) y lo compara con la tolerancia. Si la ciudad no tiene filas en el rango, el caso se marca `omitido`, no `fallo`.
+- Antes de correr el eval, las ciudades de los casos deben tener lecturas reales (consultarlas en el dashboard o con Celery). El README lo dice.
 
 ## Así sí / así no
 
@@ -257,16 +292,18 @@ Mide si el agente usa bien las tools y se abstiene cuando debe, con el LLM **rea
 
 ```python
 def calcular_estadistica(args: CalcularEstadisticaArgs) -> dict:
-    """Calcula avg, min o max de una métrica en BD y devuelve el valor con su evidencia."""
+    """Calcula avg, min y/o max de una métrica en BD y devuelve los valores con su evidencia."""
     rows = weather_in_range(normalize_city(args.ciudad), args.desde, args.hasta)
-    stats = rows.aggregate(value=AGGREGATES[args.operacion](args.metrica), count=Count("id"))
-    if not stats["count"]:
+    aggregates = {op: AGGREGATES[op](args.metrica) for op in args.operaciones}
+    stats = rows.aggregate(**aggregates, count=Count("id"))
+    count = stats.pop("count")
+    if not count:
         return no_data_result(args)
     return {
         "ok": True,
-        "resultado": {"operacion": args.operacion, "metrica": args.metrica,
-                      "valor": round(stats["value"], 2), "unidad": UNITS[args.metrica]},
-        "evidencia": build_evidence(rows, args, stats["count"]),
+        "resultado": {"metrica": args.metrica, "unidad": UNITS[args.metrica],
+                      "valores": {op: round(value, 2) for op, value in stats.items()}},
+        "evidencia": build_evidence(rows, args, count),
     }
 ```
 

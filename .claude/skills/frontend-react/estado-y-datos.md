@@ -90,10 +90,10 @@ const initialTableState = { cityFilter: "both", page: 1 };
 export const useComparisonStore = create(
   persist(
     (set) => ({
-      cities: ["Cali", "Medellin"],
+      cities: ["Bogota", "Medellin"],
       hours: 24,
       dateRange: null,
-      pageSize: 20,
+      pageSize: 10,
       ...initialTableState,
       setCity: (slot, city) =>
         set((s) => ({ cities: s.cities.with(slot === "A" ? 0 : 1, city), ...initialTableState })),
@@ -110,7 +110,7 @@ export const useComparisonStore = create(
 | Store | Estado | Acciones |
 |---|---|---|
 | `useComparisonStore` | `cities [A, B]`, `hours`, `cityFilter`, `dateRange`, `page`, `pageSize` | `setCity`, `swapCities`, `setCityFilter`, `setDateRange`, `setPage` |
-| `useLiveStore` | `status`, `newDataCities: string[]`, `hasUnseenRows` | `setStatus`, `markNewData(city)`, `markUnseenRows`, `clearUnseenRows` |
+| `useLiveStore` | `status` (`connecting`/`open`/`reconnecting`/`offline`), `attempt`, `nextRetryAt`, `newDataCities: string[]`, `newReadingIds: number[]`, `newReadingsCount`, `lastEventAt` | `setStatus`, `scheduleRetry(attempt, at)`, `markNewData(reading)`, `clearNewReadings` |
 | `useAgentStore` | `isOpen`, `conversationId` | `open`, `close`, `selectConversation` |
 
 Solo se persisten las ciudades elegidas (comodidad real al recargar). Nada más.
@@ -121,7 +121,8 @@ Solo se persisten las ciudades elegidas (comodidad real al recargar). Nada más.
 
 Conexión:
 - `new WebSocket(WS_URL)`; `status` en `useLiveStore`: `connecting` → `open`; al cerrar, `reconnecting`.
-- Reconexión con backoff exponencial y jitter: `min(30_000, 1000 * 2 ** attempt) + random(0..500)` ms; `attempt` vuelve a 0 en `onopen`.
+- Reconexión con backoff exponencial y jitter: `min(30_000, 1000 * 2 ** attempt) + random(0..500)` ms; `attempt` vuelve a 0 en `onopen`. `scheduleRetry` guarda `attempt` y `nextRetryAt` para la cuenta atrás "Reconectando en 5 s · intento 2".
+- Tras **5** intentos fallidos → `offline` ("Sin tiempo real") y se deja de reintentar hasta que el usuario pulse "Reconectar" o vuelva el evento `online`.
 - Escucha `window` `online` para reconectar al momento, y `offline` para pasar a `closed` sin reintentar.
 - El cleanup del `useEffect` cierra el socket y cancela el timer; un flag `closedByUs` evita reconectar tras desmontar (StrictMode monta dos veces en dev).
 - Mensajes que no parsean o con `type` desconocido se ignoran (sin `console.log` en producción).
@@ -136,8 +137,7 @@ function handleWeatherCreated(reading) {
 
   queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
   queryClient.invalidateQueries({ queryKey: historyKeys.all, refetchType: "active" });
-  useLiveStore.getState().markNewData(reading.city);
-  if (page > 1) useLiveStore.getState().markUnseenRows();
+  useLiveStore.getState().markNewData(reading);
 }
 ```
 

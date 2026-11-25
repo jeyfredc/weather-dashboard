@@ -31,9 +31,8 @@ Todas tienen valor por defecto en `backend/config/settings.py` o en `docker-comp
 | `OPENWEATHER_API_KEY` | Clave de OpenWeather; sin ella se usan los datos guardados |
 | `OPENWEATHER_TIMEOUT_SECONDS`, `OPENWEATHER_MAX_RETRIES` | Timeout y reintentos del cliente |
 | `WEATHER_CACHE_TTL_SECONDS` | TTL de la lectura actual en Redis |
-| `TRACKED_CITIES` | Ciudades que siembra el seed |
-| `SEED_DEMO_DATA` | `1` siembra 7 días sintéticos si la BD está vacía |
+| `TRACKED_CITIES` | Ciudades que refresca Celery (opcional) |
 | `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_SECONDS` | Modelo del agente vía LiteLLM |
 | `VITE_API_URL`, `VITE_WS_URL` | URLs públicas que usa el frontend |
 
-> Las variables de OpenWeather, seed y agente se leen a partir de las fases que las implementan.
+> Las variables de OpenWeather y del agente se leen a partir de las fases que las implementan.

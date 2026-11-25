@@ -64,7 +64,7 @@ frontend/src/
     ├── dashboard/
     │   ├── api.js · queries.js
     │   ├── DashboardPage.jsx
-    │   └── components/       # CityPicker, CityCard, SourceTag, FallbackBanner, FirstFetchNotice, CityErrorResult, ComparisonChart
+    │   └── components/       # CityPicker, CityCard, MobileComparison, SourceTag, FallbackBanner, FirstFetchNotice, CityErrorResult, TrendChart, CurrentBarsChart
     ├── history/
     │   ├── api.js · queries.js
     │   └── components/       # HistoryToolbar, HistoryTable, ExportCsvButton
@@ -119,12 +119,20 @@ De arriba abajo: `CityPicker` → dos `CityCard` → `ComparisonChart` → tabla
 
 Si la ciudad viene con `status: "error"`, su tarjeta muestra `CityErrorResult` (`Result status="warning"`, `error.detail`, "Código de referencia: WX-7F3A2C" con `Typography.Text copyable`, botón "Reintentar" → `refetch`). **La otra tarjeta se ve normal.** El banner y la etiqueta son por ciudad, nunca globales.
 
-**`ComparisonChart`**: Recharts, una línea por ciudad con el color de su slot. Si una ciudad tiene un solo punto (`first_fetch`), se dibuja el punto (`dot`) y una nota bajo el gráfico: "Medellín tiene una sola lectura; la serie crecerá con las próximas consultas." Una ciudad en error simplemente no tiene línea, con la leyenda indicándolo.
+**Gráficos** (HU-04), dos componentes Recharts:
+- `TrendChart`: serie de 24 h con `Segmented` de métrica (temperatura / humedad / viento). A en línea continua, **B en línea discontinua** (`strokeDasharray="6 3"`), además del color: se distinguen también sin color. El punto más reciente que llegó por WS se resalta (`activeDot`/`dot` mayor).
+- `CurrentBarsChart`: barras de la lectura actual de A y B, **una por métrica, cada una con su propia escala** (tres `BarChart` pequeños en fila, no un eje compartido entre °C, % y m/s).
+- Ciudad en `db_fallback`: tramo sombreado (`ReferenceArea` color de aviso) desde `observed_at` hasta ahora, con la nota "sin datos desde 10:17".
+- Ciudad con una sola lectura (`first_fetch`): se dibuja el punto y la nota "Se necesitan al menos 2 lecturas para dibujar la serie; aparecerá sola cuando lleguen datos."
+- Ciudad en error: sin línea, y la leyenda lo indica.
 
 **Histórico** (feature `history`, debajo del gráfico)
 - `HistoryToolbar`: `Segmented` "Ambas · Cali · Medellín" (valores `both`/`A`/`B`, etiquetas con el nombre real y el punto de color), `DatePicker.RangePicker` (máx. 31 días, `disabledDate`), `ExportCsvButton`.
 - `HistoryTable`: `Table` con **paginación de servidor** (`current`, `pageSize`, `total: data.count`), `rowKey="id"`, columna ciudad con el color de su slot. Con `placeholderData: keepPreviousData`, mientras `isPlaceholderData` la tabla se atenúa (`style={{ opacity: 0.5 }}`) y `loading` está activo: el usuario ve que son filas viejas.
-- `ExportCsvButton`: exporta con las ciudades y el rango **actuales**; `loading` mientras descarga.
+- `ExportCsvButton` (HU-07): el texto dice qué exporta ("Exportar CSV · Ambas" / "· Medellín"); estados: "Generando CSV…" (bloqueado), deshabilitado con "No hay datos para exportar con este filtro." si `count === 0`, error con Reintentar, y tras descargar un `Tag` "Descargado · weather_bogota_2026-11-24.csv".
+- Pie técnico bajo la tabla (como el prototipo): fuente, cache Redis TTL 10 min por ciudad, 10 por página, `/ws/weather/`, Celery opcional. Texto estático, ayuda en el video.
+
+Textos, estados y ejemplos exactos de cada componente: `docs/prototipo-estados.md`. Úsalos tal cual.
 
 ## AgentPanel
 
@@ -138,8 +146,15 @@ El chat es **pequeño** y no tapa el dashboard en desktop. Es **un único compon
 - Cuerpo: `MessageList` con scroll propio; al llegar un mensaje se baja al final.
 - Cada respuesta del asistente (`AgentMessage`) lleva:
   - `EvidenceChips`: un `Tag` por evidencia ("Cali · 168 registros · 17–23 nov"). Es lo que demuestra que la respuesta sale de la BD.
-  - `RunStrip`: una línea discreta con estado (`Badge`: verde `succeeded`, naranja `needs_clarification`, rojo `failed`), nº de tools y duración ("2 tools · 2,3 s"). Al hacer clic se despliega (`useState` local) la vista breve de tools: nombre, `arguments_summary`, `result_summary` y error si lo hubo. Sin JSON crudo.
-- `ChatInput`: `Input.TextArea autoSize={{ maxRows: 4 }}` + enviar; deshabilitado mientras la mutación está pendiente; Enter envía, Shift+Enter salto de línea.
+  - `RunStrip`: "Run completado · 2 tools · 2,1 s" + "Ver tools / Ocultar tools". Se despliega (`useState` local) con la vista breve: `✓ consultar_clima ciudad=Bogotá · 17/11–24/11 → 1.008 filas`. Sin JSON crudo.
+  - Badge de estado arriba de la respuesta cuando no es éxito ("Se abstuvo · sin datos", "Necesita aclaración", "Error de herramienta", "Error").
+- Colores del run (HU-13): gris "En cola" y azul "Ejecutando" (estados del cliente mientras la mutación está pendiente), verde `succeeded`, ámbar `abstained`, violeta `needs_clarification`, rojo `failed`.
+- Mientras el run está en curso: burbuja con skeleton "Consultando el histórico…" y el input muestra "Esperando la respuesta…".
+- `needs_clarification`: botones de respuesta rápida con `run.suggestions`; al pulsar uno se envía como mensaje.
+- Error del LLM (HU-16): "El asistente no está disponible en este momento. Tu pregunta quedó guardada." + Reintentar (reenvía) + "ref. run_7c21".
+- Conversación vacía: "Pregunta sobre el clima guardado", qué datos hay y 2 preguntas sugeridas como botones.
+- Cabecera: "Agente del clima" + `Tag` "solo histórico guardado" + cerrar.
+- `ChatInput`: `Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }}`, placeholder "Ej.: humedad máxima en Medellín el 20 de nov.", enviar 44×44 px; deshabilitado mientras la mutación está pendiente; Enter envía, Shift+Enter salto de línea. Ayuda bajo el campo: "Pregunta por ciudad, fechas y métrica (promedio, mínimo o máximo)."
 - Sin LLM configurado (503 `llm_no_configurado`): `Result` dentro del panel explicando que falta `LLM_MODEL`/key en `.env`; el dashboard no se entera.
 
 ## Estados: carga, vacío, error, éxito, fallback
@@ -162,7 +177,7 @@ Errores de mutaciones (export, enviar mensaje): `message.error(...)` vía `App.u
 ## Responsive
 
 - `Grid.useBreakpoint()` para decidir layout; `Row`/`Col` con `xs={24} md={12}` para las dos tarjetas.
-- `< md`: tarjetas apiladas, `CityPicker` en columna con el botón de intercambio girado (`SwapOutlined rotate={90}`), gráfico de 240 px, tabla `size="small"` con `scroll={{ x: true }}`, AgentPanel a pantalla completa con `FloatButton`.
+- `< md` (HU-09): `CityPicker` en columna con el botón de intercambio girado (`SwapOutlined rotate={90}`); en lugar de dos tarjetas, **una fila por métrica con A y B en columnas** (`MobileComparison`); gráfico de 240 px; la tabla pasa a **lista de tarjetas** (`List` con paginación `simple`); AgentPanel a pantalla completa con `FloatButton` "Preguntar al agente".
 - `>= md`: tarjetas lado a lado, gráfico de 320 px, AgentPanel de 400 px.
 - Prueba a 375 px y 1280 px antes de dar algo por terminado.
 
@@ -170,10 +185,15 @@ Errores de mutaciones (export, enviar mensaje): `message.error(...)` vía `App.u
 
 `useWeatherSocket` se monta **una vez** en `AppLayout`. Al recibir `weather.created`:
 1. Si la ciudad es A o B, invalida el dashboard y el histórico del par actual (ver [estado-y-datos.md](estado-y-datos.md#websocket)); si no, lo ignora.
-2. Marca la ciudad en `useLiveStore` → `Tag color="green"` "Nuevo" en su tarjeta; se limpia a los 10 s.
-3. Si la tabla no está en la página 1, muestra `Alert` "Hay registros nuevos" con botón "Ver" que vuelve a la página 1 (no se mueve la tabla bajo el cursor).
+2. Marca la ciudad y el id en `useLiveStore` → `Tag color="green"` "Nuevo · 10:42" en su tarjeta y en la fila de la tabla; se limpia a los 10 s.
+3. Suma al contador y muestra el aviso "2 lecturas nuevas · 10:42". Si la tabla no está en la página 1, el aviso lleva "Ver", que vuelve a la página 1 (no se mueve la tabla bajo el cursor).
 
-`ConnectionStatus` en la cabecera: `Badge status` `success` (en vivo) / `processing` (reconectando) / `default` (desconectado).
+`ConnectionStatus` en la cabecera (HU-06), pastilla con punto de color:
+"Conectando…" (gris) · "En vivo" (verde) · "Reconectando en 5 s · intento 2" (ámbar, cuenta atrás) ·
+"Sin tiempo real" (rojo) + botón "Reconectar" tras 5 intentos fallidos.
+
+Si alguna ciudad está en `db_fallback`, `useDashboardData` usa `refetchInterval: 60_000` (el banner
+dice "Reintentamos automáticamente cada minuto"); con todo en `cache`/`api`, sin intervalo.
 
 ## Estilo (además de `CLAUDE.md §7`)
 
