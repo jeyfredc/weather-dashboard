@@ -13,7 +13,7 @@ Breve: estado, no historia.
 | 4 | Frontend dashboard | hecho | _anótalo tú_ | `c21f38c`, `240f2f7` (ajuste al prototipo) |
 | 5 | Frontend histórico + tiempo real | hecho | _anótalo tú_ | `eb04c54`, `1c0da23` |
 | 6 | Agente backend | hecho · eval 6/6 (1 omitido) | _anótalo tú_ | `6c3662e`, `5cd600f`, `638eed6` |
-| 7 | Agente frontend | pendiente | | |
+| 7 | Agente frontend | hecho (+ hora local del agente en backend) | _anótalo tú_ | `23f528c` (backend), `3b6dc66` |
 | 8 | Entrega | pendiente | | |
 
 ## En curso
@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Fase 7: `AgentPanel` (contrato de `GET/POST messages` abajo, en Decisiones). Opcional: mañana, con lecturas de un día anterior, repetir `run_agent_eval --pausa 20` para evaluar `max_viento_medellin` (hoy sale omitido).
+Fase 8: README completo según `CLAUDE.md §10` (incluye `timezone` del agente), `docs/guion-video.md`, repetir el eval set (cambió el prompt) y verificación desde cero (`down -v` + `up --build`, sin `.env`). Opcional: mañana, con lecturas de un día anterior, repetir `run_agent_eval --pausa 20` para evaluar `max_viento_medellin` (hoy sale omitido).
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -67,14 +67,30 @@ Fase 7: `AgentPanel` (contrato de `GET/POST messages` abajo, en Decisiones). Opc
 - 2026-11-25 · Sin `temperature` en la llamada a LiteLLM (cada proveedor usa su valor por defecto) · con Gemini 3, `temperature=0` degrada el razonamiento y puede causar bucles (aviso de LiteLLM). Se quitó también `drop_params`, que solo hacía falta por eso. Logger `LiteLLM` en WARNING y `suppress_debug_info` para no ensuciar los logs.
 - 2026-11-25 · LLM de desarrollo: **`gemini/gemini-3.5-flash-lite`** (Google AI Studio, capa gratuita). Descartados: `gemini-flash-latest` (503 "high demand" constante), `gemini-2.5-flash-lite` (no disponible para cuentas nuevas) y `gemini-3.5-flash` (la capa gratuita solo da **20 peticiones/día** y 5/min; se agotó con un par de evals). Va al README (modelo usado y cómo cambiarlo) y a Limitaciones (cuota gratuita y 503 por demanda).
 - 2026-11-25 · `LLM_MAX_RETRIES=2` (`num_retries` de LiteLLM) · el free tier de Gemini devuelve 503 transitorios; sin reintento el usuario veía "asistente no disponible" a menudo. Mismo criterio que `OPENWEATHER_MAX_RETRIES`. Variable nueva en `.env.example`; va al README. `run_agent_eval --pausa N` espera entre casos para no chocar con el límite por minuto.
-- 2026-11-25 · Contrato para la fase 7: `GET /agent/conversations/` → lista sin paginar (50 más recientes; el título es la primera pregunta). `GET …/messages/` → lista de mensajes; los del asistente con `run: {id, reference, status, model, duration_ms, tool_count, error_code, suggestions, evidence[{ciudad, metrica, desde, hasta, conteo, id_min, id_max, historico_desde}], tool_calls[{name, arguments_summary, result_summary, is_error}]}`. `POST …/messages/ {content}` → 201 `{message, run}`.
+- 2026-11-25 · Contrato para la fase 7: `GET /agent/conversations/` → lista sin paginar (50 más recientes; el título es la primera pregunta). `GET …/messages/` → lista de mensajes; los del asistente con `run: {id, reference, status, model, duration_ms, tool_count, error_code, suggestions, evidence[{ciudad, metrica, desde, hasta, conteo, id_min, id_max, historico_desde}], tool_calls[{name, arguments_summary, result_summary, is_error}]}`. `POST …/messages/ {content, timezone?}` → 201 `{message, run}` (`timezone` se añadió en la fase 7).
 - 2026-11-25 · `run_agent_eval` borra la conversación de cada caso al terminar (no ensucia el selector) y guarda `evals/resultados.json` solo al correr todos los casos. El backend no tiene bind mount: copiarlo con `docker compose cp backend:/app/agent/evals/resultados.json backend/agent/evals/`.
 - 2026-11-25 · Arreglo transversal: `config/exceptions.py` convertía el `Http404` de `get_object_or_404` en un 500 (no tiene `.detail`); ahora responde 404 `not_found`.
 - 2026-11-25 · `litellm==1.110.4` + `pydantic==2.14.4` fijados en `requirements.txt` (están en la lista de la skill).
 
+- 2026-11-25 · Fase 7: `useAgentStore.conversationId = null` significa "la más reciente"; si la elegida ya no existe (p. ej. la borró el eval) se muestra la más reciente. Sin conversaciones, la primera pregunta crea una al enviarse; "Nueva" la crea al momento y se deshabilita si la actual está vacía · así no se acumulan conversaciones vacías.
+- 2026-11-25 · `useSendMessage`: la pregunta se añade al instante (`tmp-…`); si falla por validación o red se quita, y si falla el LLM se queda (el backend ya la guardó). `onSettled` devuelve la promesa de invalidación · la mutación sigue pendiente hasta tener la respuesta en la lista, sin un instante con la pregunta sola.
+- 2026-11-25 · Sin streaming no hay progreso real por tool: mientras el run está en curso solo se muestra "Ejecutando · ✓ Pregunta recibida · ⟳ Consultando el histórico…" con skeleton (no "En cola" ni el paso a paso del prototipo). Va a Limitaciones.
+- 2026-11-25 · El error de tool no trae un botón con la corrección (el backend no la devuelve estructurada): la propone el texto del LLM y la franja muestra `✕ tool · argumentos inválidos · …`. Va a Limitaciones.
+- 2026-11-25 · Error del LLM: bloque rojo dentro del chat con el mensaje del backend, "ref. run_xxxx" copiable y Reintentar (reenvía la pregunta). `llm_no_configurado` dice que falta `LLM_MODEL`/`LLM_API_KEY` y no ofrece Reintentar. Los demás errores del envío van a `message.error`.
+- 2026-11-25 · Respuestas rápidas de aclaración = `run.suggestions` (ciudades con datos); al pulsar una se envía como mensaje y el runner la entiende por el historial. Ejemplos de la conversación vacía con las ciudades A y B del dashboard.
+- 2026-11-25 · Fechas de la evidencia como días UTC (se corta la fecha ISO, sin pasar a hora local), igual que el resto de la app · si no, "histórico desde" salía un día antes que el texto del agente.
+- 2026-11-25 · Cifras en negrita: el texto del LLM se parte por `**…**`; sin librería de Markdown. `formatInteger` usa `useGrouping: 'always'` porque en español 1008 no se agrupa por defecto.
+- 2026-11-25 · Arreglo del agente (backend), visto al probar la fase 7: el prompt de sistema llevaba solo la fecha y el LLM inventaba la hora al resolver "las últimas 3 horas" (buscó 13:46–16:46 UTC siendo las 13:10 → 0 lecturas y abstención falsa). Ahora lleva fecha y hora UTC (`2026-11-25T13:10Z`), con test. `MAX_ITERATIONS` 4 → 6: "el clima de Bogotá" son 1 consulta + 3 estadísticas + la respuesta, y con 4 terminaba en `max_iteraciones`.
+- 2026-11-25 · `POST …/messages/` acepta `timezone` opcional (IANA, p. ej. `America/Bogota`; por defecto `UTC`; validado con `zoneinfo`, 400 si no existe). El front manda la del navegador (`Intl…resolvedOptions().timeZone`) y el prompt lleva la hora UTC y la local · el usuario dice "hoy" o "a las 7" en su hora y el agente responde en hora local; las tools siguen en UTC. Va al README (diseño del agente) y al contrato de `agente.md`.
+- 2026-11-25 · Componentes extra respecto a la skill: `AskAgentButton` (botón de cabecera en desktop, `FloatButton` en móvil, en `AppLayout`), `StatusPill`, `PendingReply`, `LlmErrorReply`, `EmptyConversation` y `runStatus.js` (texto y tono de cada estado). Tono `violet` en `TONES` para "Necesita aclaración".
+
 ## Pendientes y deuda conocida
 
-- El botón "Preguntar al agente" (y su `FloatButton` en móvil) aún no está en el dashboard: entra con el `AgentPanel` en la fase 7.
+- Tras un error del LLM, "Reintentar" crea otro mensaje de usuario con la misma pregunta (decisión de la fase 6); queda duplicada en el historial.
+- **Eval sin repetir** tras cambiar el prompt (hora + zona) y `MAX_ITERATIONS` a 6: el 6/6 del README es anterior. Repetir `run_agent_eval --pausa 20` en la fase 8 y actualizar el resultado.
+- Los chips de evidencia muestran días UTC y el agente responde en hora local: de noche en Colombia (desde las 19:00) el chip puede decir el día siguiente. Pasar los chips a hora local si molesta en la demo; si no, va a Limitaciones.
+- `agente.md` (skill backend) no recoge el campo `timezone` del POST ni `MAX_ITERATIONS = 6`; actualízala tú.
+- La skill `frontend-react` no lista los componentes extra del agente (ver Decisiones); actualízala si quieres que coincida.
 
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
@@ -142,3 +158,13 @@ curl -s -X POST localhost:8000/api/agent/conversations/1/messages/ -H 'Content-T
 docker compose exec backend python manage.py run_agent_eval --pausa 20   # capa gratuita de Gemini; o --case avg_temp_bogota
 ```
 
+
+**Fase 7** · verificada el 2026-11-25 con Edge headless por DevTools contra el stack real y `gemini/gemini-3.5-flash-lite` (script en el scratchpad, no versionado). Desktop 1280 px: "Preguntar al agente" abre un panel de 400 px sin máscara; vacío con 2 preguntas de ejemplo; al pulsar una se crea la conversación, se bloquea el campo ("Esperando la respuesta…" + "Ejecutando") y llega "Promedio de 13,85 °C en Bogota…" con chips `Bogota · 18/11 → 25/11/2026 · temperatura · 7 lecturas · IDs 4…23` y "Run completado · 1 tool · 1,6 s" → Ver tools `✓ calcular_estadistica Bogota · temperature · avg · 18/11–25/11 → 13,8 (n = 7)`; Bogotá del 1 al 5 de octubre → "Se abstuvo · sin datos", 0 lecturas e "histórico desde"; "¿Cuál fue el promedio?" en conversación nueva → "Necesita aclaración", "No se llamó ninguna herramienta" y botones de ciudades (al pulsar uno se envía). Al recargar, el selector restaura la última conversación; "Nueva" crea una y queda deshabilitado mientras esté vacía. Errores del LLM simulados interceptando el POST: 504 → bloque rojo con Reintentar y "ref. run_7c21"; 503 `llm_no_configurado` → explica que falta la clave, sin Reintentar. Móvil 375 px: `FloatButton`, panel a ancho completo, el botón se oculta con el panel abierto y vuelve al cerrar, sin scroll horizontal. Prettier, eslint y build limpios.
+Arreglo de la hora (backend), con el LLM real y `timezone=America/Bogota`: "cual fue el clima de bogota de las ultimas 3 horas" → 5 registros con temperatura, humedad y viento, `succeeded` con 4 tools (antes: abstención falsa y `max_iteraciones`); "¿qué hora es?" → "Son las 08:25 … (hora local en America/Bogota)"; "temperatura promedio de bogota hoy desde las 7 am" → 5 registros de 7:00 a 8:15 hora local. 59 tests (3 nuevos: zona inválida → 400, la zona llega al prompt, el prompt lleva la hora UTC y la local), ruff limpio.
+```bash
+docker compose up -d --build backend
+docker compose exec backend python manage.py test agent
+docker compose exec frontend npm run lint
+curl -s -X POST localhost:8000/api/agent/conversations/1/messages/ -H "Content-Type: application/json" -d "{\"content\":\"Hola\",\"timezone\":\"Marte/Olympus\"}"   # 400 (usa el id de una conversación existente)
+```
+Abrir <http://localhost:5173> → "Preguntar al agente" (o el botón flotante en móvil). Preguntas de la demo: "¿Cuál fue la temperatura promedio en Bogota en los últimos 7 días?", "Temperatura promedio en Cali entre el 1 y el 5 de octubre de 2026" (abstención), "¿Cuál fue el promedio?" en una conversación nueva (aclaración), "¿qué hora es?" (responde en hora local). Sin `LLM_API_KEY`: el chat muestra el aviso de agente no configurado y el dashboard sigue normal.
