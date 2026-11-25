@@ -8,7 +8,7 @@ Breve: estado, no historia.
 | # | Fase | Estado | Tiempo | Commit |
 |---|---|---|---|---|
 | 1 | Docker y esqueleto | hecho | _anótalo tú_ | `08fa477`, `48fb031`, `1dec0ea` |
-| 2 | Backend del clima | en curso | | |
+| 2 | Backend del clima | hecho | _anótalo tú_ | `f428fe7`, `d881e1c` |
 | 3 | WebSocket | pendiente | | |
 | 4 | Frontend dashboard | pendiente | | |
 | 5 | Frontend histórico + tiempo real | pendiente | | |
@@ -18,11 +18,11 @@ Breve: estado, no historia.
 
 ## En curso
 
-**Fase 2 — implementada, pendiente de verificar con API key y de commit.** Hecho: `WeatherData` + migración, `cities.py`, cliente `openweather.py` (reintentos, timeout, sin key no hace petición), `selectors.py`, `services.py` (`resolve_city_weather`, cache por ciudad, `build_dashboard_data`, CSV en streaming), serializers, vistas `/weather/`, `/dashboard-data/`, `/weather/export/`, manejador de errores `{detail, code}` y paginación de 10 (máx. 100). 24 tests verdes, ruff limpio. Falta: probar con una `OPENWEATHER_API_KEY` real (`api`/`first_fetch`/`cache`) y hacer el commit.
+_Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Cerrar fase 2 (verificación con API key + commit) y pasar a la fase 3: Channels, consumer y `broadcast_weather_created` llamado con `on_commit` desde `record_weather` cuando la fila es nueva.
+Fase 3: Channels, `WeatherConsumer` en `/ws/weather/` con `AllowedHostsOriginValidator`, `broadcast_weather_created` llamado con `transaction.on_commit` desde `record_weather` solo cuando la fila es nueva, y su test (HU-06).
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -41,6 +41,8 @@ Cerrar fase 2 (verificación con API key + commit) y pasar a la fase 3: Channels
 - Bundle del frontend > 500 kB (antd completo); revisar en fase 8 si hace falta code-splitting.
 - `TRACKED_CITIES` solo queda en `.env.example` para Celery (opcional); `settings.py` la leerá cuando exista la tarea.
 - La fase 3 debe agregar el test 9 de la skill (`record_weather` emite el evento solo si la fila es nueva).
+- Fase 2 sin probar con una `OPENWEATHER_API_KEY` real: `api`, `first_fetch` y `cache` solo están cubiertos con mocks. Verificar antes de la fase 4 (comandos abajo).
+- README › Decisiones y tabla de cache (claves `weather:current:{city}` 600 s y `weather:history:{city}:{hours}` 60 s) se escriben en la fase 8; las decisiones están arriba.
 
 ## Cómo verificar lo hecho
 
