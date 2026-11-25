@@ -22,7 +22,7 @@ _Nada en curso._ (Fase, paso actual, archivos tocados, qué falta.)
 
 ## Siguiente paso
 
-Crear el Blueprint en Render (README › Deploy en Render) y comprobar la URL pública con el navegador (diálogo de acceso, dashboard, "En vivo", agente). Después, grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendientes.
+Grabar el video y repasar a mano el checklist de `CLAUDE.md §10`. Ver Pendientes.
 
 ## Decisiones tomadas durante el desarrollo
 
@@ -178,4 +178,11 @@ docker compose stop                                     # en el repo, para liber
 docker compose -p wd-fresh up --build -d --wait
 curl "localhost:8000/api/dashboard-data/?cities=Cali,Medellin"
 docker compose -p wd-fresh down -v
+```
+
+**Deploy en Render** · verificado el 2026-11-25 (la URL y las credenciales se entregan por privado, no van al repo). Blueprint creado: `weather-dashboard` (Docker, Deployed), `weather-db` (PostgreSQL 18) y `weather-cache` (Valkey 8), todos Free en Virginia. Desde fuera sin credenciales: `/api/health/` 200 en 0,3 s, página y API 401 con `WWW-Authenticate: Basic`, contraseña falsa 401, WebSocket 403, `http://` → 301 a `https://`. En el navegador con credenciales (comprobado por el usuario): Bogotá y Medellín como "API · primera consulta", pastilla **"En vivo"** (el WebSocket reutiliza la autenticación básica), agente con aclaración (botones de ciudades) y abstención en Cali con evidencia.
+```bash
+curl https://<url>/api/health/                         # 200, abierto
+curl -i https://<url>/                                 # 401 + WWW-Authenticate
+curl -u usuario:clave https://<url>/api/weather/?cities=Bogota
 ```
