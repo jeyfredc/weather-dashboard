@@ -205,6 +205,7 @@ docker compose up --build
 
 - Frontend: <http://localhost:5173>
 - Backend: <http://localhost:8000/api/health/>
+- Documentación de la API (Swagger): <http://localhost:8000/api/docs/>
 - Postgres (DBeaver, psql…): `localhost:5434`, base/usuario/contraseña de `.env` (por defecto
   `weather`). Se publica en 5434 y no en 5432 para no chocar con un Postgres instalado en el equipo;
   dentro de Docker el backend sigue usando `db:5432`.
@@ -314,7 +315,10 @@ flowchart LR
 | `frontend/src/realtime/` | WebSocket con reconexión, pastilla de estado y avisos de datos nuevos |
 | `frontend/src/shared/` | Cliente HTTP, formato, tema y el store de las ciudades comparadas |
 
-Endpoints (contrato completo en `CLAUDE.md §3`):
+Endpoints (contrato completo en `CLAUDE.md §3`). La documentación interactiva está en
+**Swagger, `/api/docs/`**: parámetros, respuestas y errores de cada ruta, con "Try it out" para
+probarlas. El esquema OpenAPI 3 en sí se sirve en `/api/schema/`. En el deploy, Swagger también
+queda detrás de la autenticación básica.
 
 | Método | Ruta | Uso |
 |---|---|---|
@@ -579,6 +583,13 @@ un valor de 0 degrada el razonamiento.
 - **Mensajes de validación en español** (`USE_I18N=True`) con `code: invalid_params`.
 - **`/api/health/` responde 503** si falla la BD o Redis: el healthcheck de compose necesita un
   fallo real para marcar el servicio como no sano.
+- **Swagger con `drf-spectacular`** (librería fuera de la lista inicial). Genera el esquema
+  OpenAPI desde los serializers que ya validan la entrada, así la documentación no se desfasa del
+  código. Las respuestas que no salen de un modelo (`dashboard-data`, errores, respuesta del
+  agente) se describen con serializers que solo documentan el esquema. Un test comprueba que
+  todas las rutas aparezcan. Se descartó escribir el OpenAPI a mano porque se desactualiza. El
+  WebSocket no aparece porque OpenAPI no describe WebSockets; está en la descripción de Swagger
+  y en `CLAUDE.md §3`.
 - **Celery no se implementó.** Era opcional; sin él, el stack mínimo es más simple y el histórico
   crece con las consultas del dashboard. Por eso `TRACKED_CITIES` no se lee.
 
