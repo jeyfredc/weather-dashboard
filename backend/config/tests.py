@@ -84,3 +84,27 @@ class BasicAuthTests(SimpleTestCase):
         response = await HttpCommunicator(app, "GET", "/api/weather/").get_response()
 
         self.assertEqual(response["status"], 200)
+
+
+class ApiDocsTests(SimpleTestCase):
+    def test_schema_documents_every_endpoint(self):
+        response = self.client.get("/api/schema/", HTTP_ACCEPT="application/json")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            set(response.json()["paths"]),
+            {
+                "/api/health/",
+                "/api/weather/",
+                "/api/weather/export/",
+                "/api/dashboard-data/",
+                "/api/agent/conversations/",
+                "/api/agent/conversations/{id}/messages/",
+            },
+        )
+
+    def test_swagger_page_loads(self):
+        response = self.client.get("/api/docs/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "swagger-ui")

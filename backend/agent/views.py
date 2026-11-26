@@ -1,4 +1,10 @@
-from rest_framework import status
+from drf_spectacular.utils import (
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_view,
+    inline_serializer,
+)
+from rest_framework import serializers, status
 from rest_framework.generics import ListCreateAPIView, get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,6 +17,7 @@ from agent.serializers import (
     MessageSerializer,
     RunSerializer,
 )
+from config.openapi import INVALID_PARAMS, error_response
 
 LLM_ERROR_STATUS = {
     "llm_no_configurado": status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -21,7 +28,28 @@ LLM_ERROR_STATUS = {
 LLM_ERROR_DETAIL = "El asistente no está disponible en este momento. Tu pregunta quedó guardada."
 MAX_CONVERSATIONS = 50
 
+CONVERSATION_NOT_FOUND = error_response("La conversación no existe (`code: not_found`).")
+LLM_ERROR = OpenApiResponse(
+    inline_serializer(
+        "AgentLlmError",
+        {
+            "detail": serializers.CharField(),
+            "code": serializers.ChoiceField(choices=list(LLM_ERROR_STATUS)),
+            "run_reference": serializers.CharField(help_text="Referencia del run en el log."),
+        },
+    ),
+    description="El LLM no respondió; la pregunta queda guardada.",
+)
 
+
+@extend_schema_view(
+    get=extend_schema(tags=["agente"], summary="Conversaciones más recientes (máx. 50)"),
+    post=extend_schema(
+        tags=["agente"],
+        summary="Crea una conversación",
+        responses={201: ConversationSerializer, 400: INVALID_PARAMS},
+    ),
+)
 class ConversationListView(ListCreateAPIView):
     """Lista las conversaciones más recientes o crea una nueva."""
 
@@ -35,11 +63,37 @@ class ConversationListView(ListCreateAPIView):
 class ConversationMessagesView(APIView):
     """Mensajes de una conversación con su run embebido; POST pregunta y ejecuta el agente."""
 
+    @extend_schema(
+        tags=["agente"],
+        summary="Mensajes de una conversación",
+        description="Cada respuesta del asistente trae su run: estado, tools usadas y evidencia.",
+        responses={200: MessageSerializer(many=True), 404: CONVERSATION_NOT_FOUND},
+    )
     def get(self, request, pk: int):
         conversation = get_object_or_404(Conversation, pk=pk)
         messages = conversation.messages.select_related("run").prefetch_related("run__tool_calls")
         return Response(MessageSerializer(messages, many=True).data)
 
+    @extend_schema(
+        tags=["agente"],
+        summary="Pregunta al agente",
+        description=(
+            "Guarda la pregunta y ejecuta el agente, que consulta el histórico con dos tools "
+            "(`consultar_clima`, `calcular_estadistica`). Sin datos, el agente se abstiene."
+        ),
+        request=MessageInputSerializer,
+        responses={
+            201: inline_serializer(
+                "AgentAnswer", {"message": MessageSerializer(), "run": RunSerializer()}
+            ),
+            400: INVALID_PARAMS,
+            404: CONVERSATION_NOT_FOUND,
+            429: LLM_ERROR,
+            502: LLM_ERROR,
+            503: LLM_ERROR,
+            504: LLM_ERROR,
+        },
+    )
     def post(self, request, pk: int):
         conversation = get_object_or_404(Conversation, pk=pk)
         params = MessageInputSerializer(data=request.data)

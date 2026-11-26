@@ -1,6 +1,7 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from agent.models import AgentRun, Conversation, Message, ToolCall
@@ -25,8 +26,15 @@ class ConversationSerializer(serializers.ModelSerializer):
 class MessageInputSerializer(serializers.Serializer):
     """Pregunta del usuario."""
 
-    content = serializers.CharField(max_length=1000, trim_whitespace=True)
-    timezone = serializers.CharField(max_length=64, required=False, default="UTC")
+    content = serializers.CharField(
+        max_length=1000, trim_whitespace=True, help_text="Pregunta en lenguaje natural."
+    )
+    timezone = serializers.CharField(
+        max_length=64,
+        required=False,
+        default="UTC",
+        help_text="Zona IANA del navegador para interpretar hoy o ayer, p. ej. America/Bogota.",
+    )
 
     def validate_timezone(self, value: str) -> ZoneInfo:
         """Zona horaria IANA del navegador (p. ej. America/Bogota); se rechaza si no existe."""
@@ -34,6 +42,30 @@ class MessageInputSerializer(serializers.Serializer):
             return ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise serializers.ValidationError("Zona horaria desconocida.") from exc
+
+
+class EvidenceSerializer(serializers.Serializer):
+    """Evidencia de una respuesta: de qué ciudad, período y filas sale cada cifra."""
+
+    ciudad = serializers.CharField()
+    metrica = serializers.CharField(allow_null=True)
+    desde = serializers.DateTimeField(allow_null=True)
+    hasta = serializers.DateTimeField(allow_null=True)
+    conteo = serializers.IntegerField(help_text="Filas usadas.")
+    id_min = serializers.IntegerField(allow_null=True)
+    id_max = serializers.IntegerField(allow_null=True)
+    historico_desde = serializers.DateTimeField(
+        allow_null=True, help_text="Primera lectura guardada de la ciudad."
+    )
+
+
+class ToolCallSummarySerializer(serializers.Serializer):
+    """Una tool llamada en el run, resumida en una línea."""
+
+    name = serializers.ChoiceField(choices=["consultar_clima", "calcular_estadistica"])
+    arguments_summary = serializers.CharField()
+    result_summary = serializers.CharField()
+    is_error = serializers.BooleanField()
 
 
 class RunSerializer(serializers.ModelSerializer):
@@ -69,10 +101,12 @@ class RunSerializer(serializers.ModelSerializer):
         """Cantidad de tools llamadas (usa el prefetch, sin consulta extra)."""
         return len(run.tool_calls.all())
 
+    @extend_schema_field(EvidenceSerializer(many=True))
     def get_evidence(self, run: AgentRun) -> list[dict]:
         """Evidencia de las tools sin error, una entrada por ciudad y período."""
         return run_evidence(run.tool_calls.all())
 
+    @extend_schema_field(ToolCallSummarySerializer(many=True))
     def get_tool_calls(self, run: AgentRun) -> list[dict]:
         """Cada tool con argumentos y resultado en una línea corta."""
         return [

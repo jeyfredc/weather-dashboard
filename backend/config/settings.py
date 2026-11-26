@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "drf_spectacular",
     "channels",
     "weather",
     "agent",
@@ -38,6 +39,14 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+
+# Solo lo usa la página de Swagger (/api/docs/); la API responde JSON.
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "APP_DIRS": True,
+    }
+]
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
@@ -77,6 +86,22 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "config.exceptions.api_exception_handler",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Weather Dashboard API",
+    "DESCRIPTION": (
+        "Compara el clima de dos ciudades, consulta y exporta su histórico y conversa con un "
+        "agente que responde sobre ese histórico.\n\n"
+        "- Fechas en ISO 8601 UTC; unidades métricas (°C, %, m/s).\n"
+        '- Todo error de la petición tiene la forma `{"detail": "...", "code": "..."}`.\n'
+        "- Tiempo real: el WebSocket `/ws/weather/` emite `weather.created` con la lectura "
+        "recién guardada (`id`, `city`, `temperature`, `humidity`, `wind_speed`, `timestamp`). "
+        "OpenAPI no describe WebSockets, por eso no aparece abajo."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 OPENWEATHER_API_KEY = os.environ.get("OPENWEATHER_API_KEY", "")
